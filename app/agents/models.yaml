@@ -1,0 +1,24 @@
+# Model per role. Edited from the Settings page; slugs are OpenRouter model IDs.
+roles:
+  brainstorm:
+    model: anthropic/claude-sonnet-5.5
+    temperature: 1.1
+    runs: 3
+    ideas_per_run: 6
+  idea_filter:
+    model: openai/gpt-6.1-sol
+    keep: 8
+  concept_image:
+    model: openai/gpt-image-2
+    quality: medium
+    top_n: 3
+  spec:
+    model: openai/gpt-6-astra
+    reasoning_effort: high
+  coder:
+    model: openai/gpt-6.1-sol
+    reasoning_effort: medium
+    max_iterations: 4
+  reviewer:
+    model: anthropic/claude-sonnet-5.5
+    reasoning_effort: medium
