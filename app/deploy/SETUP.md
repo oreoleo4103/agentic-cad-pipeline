@@ -6,7 +6,7 @@ Adjust paths in `cadpipe.service` if yours differ.
 ## 1. Packages
 ```bash
 sudo apt update
-sudo apt install -y git python3 python3-venv
+sudo apt install -y git python3 python3-venv libgl1   # libgl1: OCP (build123d) needs it even headless
 curl -LsSf https://astral.sh/uv/install.sh | sh        # uv (Python env manager)
 curl -fsSL https://tailscale.com/install.sh | sh        # Tailscale
 sudo tailscale up
