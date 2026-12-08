@@ -1,0 +1,16 @@
+[Unit]
+Description=agentic-cad-pipeline server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=leo
+WorkingDirectory=/home/leo/agentic-cad-pipeline/app/server
+EnvironmentFile=/home/leo/agentic-cad-pipeline/app/deploy/cadpipe.env
+ExecStart=/home/leo/agentic-cad-pipeline/app/server/.venv/bin/python -m cadpipe
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

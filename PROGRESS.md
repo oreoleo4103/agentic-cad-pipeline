@@ -1,0 +1,62 @@
+# Progress
+
+## Done
+
+- [x] Overall design agreed (`VISION.md`, `ARCHITECTURE.md`)
+- [x] Decisions:
+  - OpenRouter for all models, direct API calls per role (no OpenCode, no subscription workarounds)
+  - Per-role model settings in the UI, stored in `app/agents/models.yaml`, overridable per run
+  - Print queue = folders `print/queue/<filament>/<project>/`, filaments in `print/filaments.md`
+  - No printer control, no batch planner, no filament tracking system
+  - One responsive website, tailnet-only
+  - Server: Fujitsu Futro S930
+  - Git for sources only; generated files gitignored; approve commits the part
+  - Part status in `part.yaml`, no database
+  - Own runner (build123d + matplotlib renders) instead of agentcad
+- [x] Repo skeleton (`app/`, `projects/`, `print/`, `.gitignore`)
+- [x] Backend (`app/server`, package `cadpipe`):
+  - [x] Filesystem layer: projects, parts, ideas, refs, history, filaments, printer data
+  - [x] Runner: run `part.py` in a subprocess, export STL/STEP, measure, printability checks
+        (bed contact, overhangs, build volume, Z=0, solid count, validity), 4 renders
+  - [x] Parameter read/edit from `part.py` without an LLM
+  - [x] OpenRouter client: chat, images, model list, key/spend info
+  - [x] CAD loop: Spec → (Coder → Runner → Reviewer) × max_iterations, feedback on errors and
+        failed reviews, per-iteration snapshots, cost tracking
+  - [x] Rebuild (parameter edit) and rollback jobs
+  - [x] Ideation: brainstorm runs with different angles → filter → concept images → idea cards,
+        greenlight (creates part, copies concept image into refs) / reject
+  - [x] Print queue: approve → STL into queue (+ git commit), unqueue, mark printed → done
+  - [x] Single-worker job queue with persistence, progress log, cost, cancel
+  - [x] Settings API: models per role, OpenRouter model lists filtered per role, spend
+  - [x] HTTP API for all of the above, file serving for renders/STL/refs/images
+  - [x] Tests (fake LLM + real build123d runner), all passing
+- [x] Role prompts: spec, coder, reviewer, brainstorm, idea_filter; templates for context.md and SPEC.md
+- [x] Default models in `models.yaml`
+- [x] Frontend spec: `app/web/FRONTEND.md`
+- [x] Deployment files: systemd unit, env example, `app/deploy/SETUP.md`
+
+## TODO
+
+### Frontend
+- [ ] Build the frontend from `app/web/FRONTEND.md` (output to `app/web/dist/`)
+
+### Server
+- [ ] Install the Futro (follow `app/deploy/SETUP.md`): Linux, Tailscale, uv, repo, service, `tailscale serve`, SMB share
+- [ ] Check RAM (target ≥ 8 GB) and render speed in practice
+- [ ] OpenRouter account, key in `app/deploy/cadpipe.env`, monthly limit
+
+### Content
+- [ ] Fill `print/filaments.md` with the real spools
+- [ ] Check `print/printer.yaml` values (clearances, overhang limit) against real prints
+- [ ] First project with a real `context.md`
+
+### Pipeline improvements (after first real runs)
+- [ ] Tune the role prompts on real parts
+- [ ] Review default models and costs per job
+- [ ] Thin-wall check in the runner
+- [ ] Optional: server-sent events instead of polling for job progress
+- [ ] Optional: per-project or per-part design-language overrides
+
+### Open questions
+- [ ] Futro S930 specs (RAM, CPU) and render speed in practice
+- [ ] Frontend stack (decided with the frontend work)

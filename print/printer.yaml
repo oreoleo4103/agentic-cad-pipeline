@@ -1,0 +1,8 @@
+# Printer data used by the runner (printability checks) and passed to every agent.
+name: Bambu Lab P1S
+build_volume_mm: [256, 256, 256]
+nozzle_mm: 0.4
+overhang_max_deg: 45      # steeper downward faces are flagged
+min_wall_mm: 1.2          # given to the coder; not measured automatically yet
+clearance_sliding_mm: 0.2 # per side
+clearance_press_mm: 0.1

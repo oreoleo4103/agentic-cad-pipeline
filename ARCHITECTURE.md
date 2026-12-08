@@ -1,0 +1,165 @@
+# Architecture
+
+## Overview
+
+```
+          Browser (desktop + mobile, responsive) ── tailnet (tailscale serve)
+                               │
+                     ┌─────────┴─────────┐
+                     │   app/server      │  API + job runner (one job at a time)
+                     └─┬───────┬───────┬─┘
+                       │       │       │
+             Ideation  │  CAD loop     │  Print queue
+                       │       │       │
+          OpenRouter ◄─┘  build123d    └─► print/queue/<filament>/<project>/
+          (all models,    runner
+          incl. images)   (local, no LLM)
+                       │
+         projects/ (Markdown, scripts, refs) + git
+```
+
+Runs on the home server (Fujitsu Futro S930, Linux). Clients only use the website.
+
+## Repo layout
+
+```
+agentic-cad-pipeline/
+  app/              # all code
+    server/         # Python backend (package `cadpipe`): API, jobs, CAD loop, runner, ideation
+    web/            # frontend (FRONTEND.md = spec; build output in dist/, gitignored)
+    agents/         # models.yaml, prompts/<role>.md, templates/ (context.md, SPEC.md)
+    deploy/         # systemd unit, env example, SETUP.md
+    .state/         # runtime: jobs.json, spend.jsonl, model list cache (gitignored)
+  projects/         # my stuff
+    <project>/
+      context.md
+      ideas/        # <id>.yaml + concept image per idea
+      parts/
+        <part>/
+          part.yaml       # status, filament, copies, orientation, cost, iteration count
+          SPEC.md
+          part.py         # build123d script
+          history.jsonl   # one line per iteration: models, verdict, checks, issues, cost
+          refs/           # sketches, photos, concept image, mating STEP files
+          out/            # renders, STL, STEP, report.json, iter-NNN/ snapshots (gitignored)
+  print/
+    filaments.md
+    printer.yaml    # build volume, overhang limit, clearances (used by runner + agents)
+    queue/<filament>/<project>/<part>[__xN].stl   (gitignored)
+    done/<filament>/<project>/...                 (gitignored)
+  VISION.md
+  ARCHITECTURE.md
+  PROGRESS.md
+  README.md
+```
+
+**Git:** sources only (code, scripts, specs, refs, Markdown). Generated output (`out/`, `print/queue/`,
+`print/done/`) is gitignored. Each approved CAD iteration is a commit, so any version can be restored.
+
+## Part lifecycle
+
+`idea → greenlit → spec → modeling → review / ready → queued → printed`
+
+- `ready`: the reviewer passed the last iteration; waiting for my approval.
+- `review`: the loop ended without a pass (or after a manual rebuild); needs my look.
+
+State lives in `part.yaml` in the part folder. There is no database; the API scans the folders.
+
+## Model access
+
+- **OpenRouter only.** One API key, OpenAI-compatible API, every model selectable per role.
+- **No agent harness.** Each role is a direct chat-completions call (`/api/v1/chat/completions`);
+  concept images use `/api/v1/images`. The Coder returns the complete `part.py`; the loop runs it and feeds
+  errors and review issues back. No OpenCode needed, so fewer moving parts.
+- **Cost** comes from `usage.cost` in every response and is logged per call (`app/.state/spend.jsonl`),
+  per iteration (`history.jsonl`) and per part (`part.yaml`). Account totals from `/api/v1/key`.
+- **Model settings:** `app/agents/models.yaml`, edited from the Settings page, versioned in git.
+  Any role's model can be overridden per run.
+
+### Roles
+
+| Role | Job | Settings |
+|---|---|---|
+| Brainstorm | Generate ideas from project context | model, temperature, number of ideas |
+| Idea filter | Remove ideas that break printer / filament / parts-on-hand constraints | model |
+| Concept image | Image for top ideas (style reference only) | image model, quality |
+| Spec | Turn sketch / concept / context into `SPEC.md` | model, reasoning effort |
+| Coder | Write and edit `part.py` (build123d) | model, reasoning effort, max iterations |
+| Reviewer | Check renders + measurements + printability against `SPEC.md` (needs vision) | model, reasoning effort |
+
+Reviewer and Coder should be different models.
+
+## CAD loop
+
+1. **Spec** writes `SPEC.md`: purpose, hard dimensions, interfaces, material/filament, print
+   orientation, load direction, cosmetic face.
+2. **Coder** writes `part.py`. All dimensions as named, commented variables at the top.
+3. **Runner** (no LLM, own code, subprocess with timeout): run `part.py`, export STL/STEP, measure
+   (bbox, volume, validity, solid count), printability checks from the mesh (bed contact area, overhangs
+   steeper than the printer limit, build volume, Z=0), render iso/front/top/right with matplotlib
+   (headless, no GPU). Thin-wall detection is not implemented yet.
+   Script contract: modelled in print orientation (Z up, bed at Z=0), parameters as literal top-level
+   variables, final solid in `part`.
+4. **Reviewer** compares against `SPEC.md` → pass, or a list of fixes back to the Coder.
+5. Repeat until pass or the iteration cap. Then **I** approve, edit parameters, or send notes.
+6. **Approve** → commit + export STL to `print/queue/<filament>/<project>/`.
+
+Parameter edits from the UI re-run step 3 only (no LLM). Every iteration is snapshotted to
+`out/iter-NNN/` (script + renders + report) for the timeline, diffs and rollback; approve commits the
+part's sources to git.
+
+## Ideation
+
+1. Several independent Brainstorm runs per project, each with a different constraint
+   (printed only / printed + one bought part / fix an annoyance).
+2. Idea filter against: P1S bed, single filament per part (multi-color = multi-part), `filaments.md`,
+   parts listed in `context.md`.
+3. Concept images for the top few only.
+4. Curated cards in the UI. Greenlight → creates a part with a draft spec, concept image and
+   proposed orientation.
+
+## Print queue
+
+- Folders only: `print/queue/<filament>/<project>/`. Filament folder names must match entries in
+  `print/filaments.md`; the pipeline only exports to filaments listed there.
+- Count goes in the filename (`__x4`).
+- "Mark printed" moves the file to `print/done/` with the same structure.
+- No printer control, no plate planning: I slice in Bambu Studio.
+- `print/` is shared over SMB (or downloaded from the site) so Bambu Studio on my PC can open it.
+
+## Jobs
+
+Everything that calls a model or the runner is a job (`cad`, `rebuild`, `ideas`, `idea_image`).
+One worker thread, one job at a time; jobs are persisted in `app/.state/jobs.json`. The UI polls
+`/api/jobs/{id}` for step, log and running cost. Jobs can be cancelled between steps.
+
+## Web UI
+
+One responsive site (not separate mobile/desktop sites). Detailed per-page spec and API mapping:
+`app/web/FRONTEND.md`.
+
+**Pages:** Projects, Ideas (cards), Part, Print queue (by filament / by project), Settings.
+
+**Part page:**
+- Header: name, project, status, filament, orientation, copies
+- 3D viewer, render gallery, concept image + refs
+- `SPEC.md` (editable) and parameter table (editable, "rebuild" without LLM)
+- Iteration timeline: version, model, thumbnail, reviewer verdict, cost; diff and rollback
+- Review: reviewer notes, measurements vs. spec, printability flags
+- Chat box for changes, with per-job model override
+- Actions: approve → queue, mark printed, download STL/STEP/3MF, cost so far
+
+Mobile shows header, renders, verdict, chat and approve. 3D viewer, parameter editing and diffs
+are desktop-only.
+
+**Settings page:** model dropdown + extra settings per role. Model lists come from OpenRouter
+(`/api/v1/models`, `/api/v1/images/models`), refreshed daily, with prices, filtered by what the role
+needs (e.g. vision for Reviewer). Shows monthly spend vs. the OpenRouter limit.
+
+## Deployment
+
+- Server: Fujitsu Futro S930, Linux (Debian/Ubuntu Server), SSD.
+- App as a systemd service or Docker container.
+- `tailscale serve` for tailnet-only HTTPS. No public exposure.
+- One CAD job at a time (renders are CPU-bound on this machine).
+- OpenRouter key in an env file, not in git. Monthly spend limit set on OpenRouter.
