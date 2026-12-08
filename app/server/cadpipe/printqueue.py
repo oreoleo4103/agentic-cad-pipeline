@@ -1,4 +1,8 @@
-"""Print queue = folders. print/queue/<filament>/<project>/<part>[__xN].stl, printed -> print/done/."""
+"""Print queue = files in the output folder: <print_out>/<filament>/<project>/<part>[__xN].stl.
+
+The output folder is synced to other devices (Nextcloud) and is one-way: the pipeline only writes into it,
+the user deletes files there after printing. The queue is whatever STLs are currently in the folder.
+"""
 from __future__ import annotations
 
 import shutil
@@ -13,12 +17,16 @@ class PrintQueue:
     def __init__(self, settings: Settings, repo: Repo):
         self.s, self.repo = settings, repo
 
+    @property
+    def base(self) -> Path:
+        return self.s.print_out
+
     @staticmethod
     def filename(part: str, copies: int) -> str:
         return f"{part}__x{copies}.stl" if copies and copies > 1 else f"{part}.stl"
 
     def approve(self, project: str, part: str) -> dict[str, Any]:
-        """Export the current STL into the queue and mark the part queued."""
+        """Write the current STL into the output folder and mark the part queued."""
         meta = self.repo.read_meta(project, part)
         filament = meta.get("filament")
         if not filament:
@@ -28,68 +36,82 @@ class PrintQueue:
         if not stl.exists():
             raise NotFound("no STL yet: run the CAD loop or a rebuild first")
         self._remove_existing(project, part)
-        dest_dir = self.s.queue_dir / filament / project
+        dest_dir = self.base / filament / project
         dest_dir.mkdir(parents=True, exist_ok=True)
         dest = dest_dir / self.filename(part, int(meta.get("copies") or 1))
-        shutil.copy2(stl, dest)
+        # copyfile, not copy2: new files get the process umask (group-writable for the synced folder)
+        tmp = dest.with_name("." + dest.name + ".tmp")
+        shutil.copyfile(stl, tmp)
+        tmp.replace(dest)
         self.repo.update_meta(project, part, status="queued")
-        return {"path": str(dest.relative_to(self.s.root))}
+        return {"path": str(dest.relative_to(self.base))}
 
     def mark_printed(self, project: str, part: str) -> dict[str, Any]:
-        src = self._find(self.s.queue_dir, project, part)
-        if not src:
-            raise NotFound(f"{project}/{part} is not in the queue")
-        dest = self.s.done_dir / src.relative_to(self.s.queue_dir)
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(src), dest)
-        self._prune(src.parent)
+        """Status only. The file stays where it is; the user deletes it from the synced folder."""
+        self.repo.read_meta(project, part)
         self.repo.update_meta(project, part, status="printed")
-        return {"path": str(dest.relative_to(self.s.root))}
+        return {"ok": True}
 
     def unqueue(self, project: str, part: str) -> None:
         self._remove_existing(project, part)
         self.repo.update_meta(project, part, status="review")
 
-    def list(self, group_by: str = "filament", include_done: bool = False) -> dict[str, Any]:
-        items = self._scan(self.s.queue_dir, "queued")
-        if include_done:
-            items += self._scan(self.s.done_dir, "printed")
+    def list(self, group_by: str = "filament") -> dict[str, Any]:
         if group_by not in ("filament", "project"):
             raise Invalid("group_by must be filament or project")
         groups: dict[str, list[dict[str, Any]]] = {}
-        for it in items:
+        for it in self._scan():
             groups.setdefault(it[group_by], []).append(it)
         return {"group_by": group_by, "groups": [{"key": k, "items": v} for k, v in sorted(groups.items())],
                 "filaments": self.repo.filaments()}
 
+    def file(self, rel: str) -> Path:
+        """Resolve a path inside the output folder for download; refuse anything else."""
+        base = self.base.resolve()
+        p = (base / rel).resolve()
+        if base not in p.parents:
+            raise Invalid("path outside the print output folder")
+        if not p.is_file() or p.suffix.lower() != ".stl":
+            raise NotFound(rel)
+        return p
+
     # ---------- helpers ----------
-    def _scan(self, base: Path, state: str) -> list[dict[str, Any]]:
-        out = []
-        if not base.exists():
+    def _scan(self) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        if not self.base.exists():
             return out
-        for f in sorted(base.glob("*/*/*.stl")):
+        for f in sorted(self.base.glob("*/*/*.stl")):
+            if f.name.startswith("."):
+                continue
             filament, project = f.parent.parent.name, f.parent.name
-            stem = f.stem
-            part, _, cnt = stem.partition("__x")
+            part, _, cnt = f.stem.partition("__x")
+            try:
+                size = f.stat().st_size
+            except FileNotFoundError:  # deleted from another device mid-scan
+                continue
             out.append({"filament": filament, "project": project, "part": part,
-                        "copies": int(cnt) if cnt.isdigit() else 1, "state": state,
-                        "path": str(f.relative_to(self.s.root)), "size_bytes": f.stat().st_size})
+                        "copies": int(cnt) if cnt.isdigit() else 1,
+                        "path": str(f.relative_to(self.base)), "size_bytes": size})
         return out
 
-    def _find(self, base: Path, project: str, part: str) -> Path | None:
-        for f in base.glob(f"*/{project}/*.stl"):
+    def _find(self, project: str, part: str) -> Path | None:
+        for f in self.base.glob(f"*/{project}/*.stl"):
             if f.stem.partition("__x")[0] == part:
                 return f
         return None
 
     def _remove_existing(self, project: str, part: str) -> None:
-        f = self._find(self.s.queue_dir, project, part)
+        f = self._find(project, part)
         if f:
-            f.unlink()
+            f.unlink(missing_ok=True)
             self._prune(f.parent)
 
     def _prune(self, d: Path) -> None:
+        base = self.base.resolve()
         for _ in range(2):
-            if d.exists() and d not in (self.s.queue_dir, self.s.done_dir) and not any(d.iterdir()):
-                d.rmdir()
-                d = d.parent
+            try:
+                if d.resolve() != base and base in d.resolve().parents and not any(d.iterdir()):
+                    d.rmdir()
+            except OSError:  # not empty / gone / not ours to remove
+                return
+            d = d.parent

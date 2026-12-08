@@ -5,7 +5,7 @@ import pytest
 from cadpipe.models_config import ModelsConfig
 from cadpipe.openrouter import extract_code, extract_json
 from cadpipe.params import read_params, set_params
-from cadpipe.repo import Invalid
+from cadpipe.repo import Invalid, NotFound
 
 from .conftest import GOOD_SCRIPT
 
@@ -62,3 +62,54 @@ def test_safe_path(svc):
         svc.repo.safe_path("app/agents/models.yaml")
     with pytest.raises(Invalid):
         svc.repo.safe_path("projects/../app/agents/models.yaml")
+
+
+def test_print_out_outside_repo(root, tmp_path_factory, monkeypatch):
+    from cadpipe.config import Settings
+    from cadpipe.services import Services
+
+    out = tmp_path_factory.mktemp("nextcloud") / "print-out"
+    monkeypatch.setenv("CADPIPE_PRINT_OUT", str(out))
+    s = Settings(root=root, openrouter_api_key="test", git_commit=False)
+    assert s.print_out == out
+    svc = Services(s, llm_factory=lambda: None)
+    q, repo = svc.queue, svc.repo
+    repo.create_project("rack")
+    repo.create_part("rack", "hook", filament="PLA-white", copies=1)
+    with pytest.raises(NotFound):
+        q.approve("rack", "hook")  # no STL yet
+    stl = repo.part_dir("rack", "hook") / "out" / "part.stl"
+    stl.parent.mkdir(parents=True, exist_ok=True)
+    stl.write_bytes(b"solid x\nendsolid x\n")
+
+    assert q.approve("rack", "hook") == {"path": "PLA-white/rack/hook.stl"}
+    f = out / "PLA-white" / "rack" / "hook.stl"
+    assert f.read_bytes() == stl.read_bytes()
+    assert not (root / "print" / "out").exists()
+    assert q.file("PLA-white/rack/hook.stl") == f.resolve()
+    with pytest.raises(Invalid):
+        q.file("../outside.stl")
+
+    # re-approve after a copies change replaces the old file
+    repo.update_meta("rack", "hook", copies=3)
+    assert q.approve("rack", "hook") == {"path": "PLA-white/rack/hook__x3.stl"}
+    assert not f.exists()
+    assert [i["path"] for i in q.list()["groups"][0]["items"]] == ["PLA-white/rack/hook__x3.stl"]
+
+    # files dropped into the folder by hand are listed too; deleted ones drop out
+    other = out / "PETG-grey" / "TEST" / "test.stl"
+    other.parent.mkdir(parents=True)
+    other.write_bytes(b"solid t\nendsolid t\n")
+    assert [g["key"] for g in q.list()["groups"]] == ["PETG-grey", "PLA-white"]
+    other.unlink()
+    assert [g["key"] for g in q.list()["groups"]] == ["PLA-white"]
+
+    # mark printed: status only; unqueue: delete if still there, back to review
+    assert q.mark_printed("rack", "hook") == {"ok": True}
+    assert repo.read_meta("rack", "hook")["status"] == "printed"
+    assert (out / "PLA-white" / "rack" / "hook__x3.stl").exists()
+    q.unqueue("rack", "hook")
+    assert repo.read_meta("rack", "hook")["status"] == "review"
+    assert q.list()["groups"] == []
+    assert not (out / "PLA-white").exists() and out.exists()  # empty subfolders pruned, root kept
+    q.unqueue("rack", "hook")  # already gone: no error

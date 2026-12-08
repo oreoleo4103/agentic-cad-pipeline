@@ -48,16 +48,23 @@ def test_full_flow(svc, fake_llm):
     part = c.get("/api/projects/rack/parts/block").json()
     assert part["report"]["bbox"]["size"][0] == 40.0
 
-    # approve -> queue -> printed
+    # approve -> output folder (default <root>/print/out) -> printed (status only)
     res = c.post("/api/projects/rack/parts/block/approve").json()
-    assert res["path"] == "print/queue/PLA-white/rack/block__x2.stl"
+    assert res["path"] == "PLA-white/rack/block__x2.stl"
+    out = svc.settings.print_out / res["path"]
+    assert out == svc.settings.root / "print" / "out" / "PLA-white" / "rack" / "block__x2.stl" and out.is_file()
     q = c.get("/api/queue?group_by=project").json()
     assert q["groups"][0]["key"] == "rack" and q["groups"][0]["items"][0]["copies"] == 2
+    assert "state" not in q["groups"][0]["items"][0]
+    r = c.get("/print-out/" + res["path"])
+    assert r.status_code == 200 and r.content == out.read_bytes()
     assert c.get("/api/projects/rack/parts/block").json()["meta"]["status"] == "queued"
-    res = c.post("/api/projects/rack/parts/block/printed").json()
-    assert res["path"] == "print/done/PLA-white/rack/block__x2.stl"
+    assert c.post("/api/projects/rack/parts/block/printed").json() == {"ok": True}
+    assert c.get("/api/projects/rack/parts/block").json()["meta"]["status"] == "printed"
+    assert out.is_file()  # mark printed never moves or deletes
+    assert len(c.get("/api/queue").json()["groups"]) == 1
+    out.unlink()  # the user deletes it from a synced device
     assert c.get("/api/queue").json()["groups"] == []
-    assert c.get("/api/queue?include_done=true").json()["groups"][0]["items"][0]["state"] == "printed"
 
     spend = c.get("/api/spend").json()
     assert spend["local"]["calls"] == 3 and spend["openrouter"]["limit"] == 20

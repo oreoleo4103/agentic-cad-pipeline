@@ -228,12 +228,12 @@ def create_app(services: Services | None = None) -> FastAPI:
 
     @app.post("/api/projects/{project}/parts/{part}/printed")
     def printed(project: str, part: str):
-        return svc.queue.mark_printed(project, part)
+        return svc.queue.mark_printed(project, part)  # {"ok": true}; status only, file stays
 
     # ---------- queue / filaments ----------
     @app.get("/api/queue")
-    def queue(group_by: str = "filament", include_done: bool = False):
-        return svc.queue.list(group_by, include_done)
+    def queue(group_by: str = "filament"):
+        return svc.queue.list(group_by)
 
     @app.get("/api/filaments")
     def filaments():
@@ -289,6 +289,10 @@ def create_app(services: Services | None = None) -> FastAPI:
         return out
 
     # ---------- files ----------
+    @app.get("/print-out/{rel:path}")
+    def print_out_file(rel: str):
+        return FileResponse(svc.queue.file(rel))
+
     @app.get("/files/{rel:path}")
     def files(rel: str):
         return FileResponse(repo.safe_path(rel))

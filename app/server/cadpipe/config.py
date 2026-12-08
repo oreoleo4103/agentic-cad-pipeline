@@ -26,6 +26,9 @@ class Settings:
     # Seconds a part.py run (build + export + render) may take before it is killed.
     runner_timeout: int = field(default_factory=lambda: int(os.environ.get("CADPIPE_RUNNER_TIMEOUT", "300")))
     git_commit: bool = field(default_factory=lambda: os.environ.get("CADPIPE_GIT_COMMIT", "1") == "1")
+    # Where approved STLs are written (<filament>/<project>/<part>[__xN].stl). Usually outside the repo and
+    # synced to other devices (e.g. Nextcloud). Empty -> <root>/print/out.
+    print_out_env: str = field(default_factory=lambda: os.environ.get("CADPIPE_PRINT_OUT", ""))
 
     @property
     def projects_dir(self) -> Path:
@@ -36,12 +39,8 @@ class Settings:
         return self.root / "print"
 
     @property
-    def queue_dir(self) -> Path:
-        return self.print_dir / "queue"
-
-    @property
-    def done_dir(self) -> Path:
-        return self.print_dir / "done"
+    def print_out(self) -> Path:
+        return Path(self.print_out_env).expanduser() if self.print_out_env else self.print_dir / "out"
 
     @property
     def filaments_file(self) -> Path:
