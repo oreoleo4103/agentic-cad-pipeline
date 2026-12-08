@@ -1,0 +1,351 @@
+import { useEffect, useRef, useState } from "preact/hooks";
+import { createContext } from "preact";
+import { useContext } from "preact/hooks";
+
+export const Context = createContext(null);
+export const useApp = () => useContext(Context);
+export const usd = (n) => "$" + Number(n || 0).toFixed(3);
+export const active = (j) => j && ["queued", "running"].includes(j.status);
+export const partLink = (p, n) =>
+  "#/projects/" + encodeURIComponent(p) + "/parts/" + encodeURIComponent(n);
+export const projLink = (p) => "#/projects/" + encodeURIComponent(p);
+export const moneyDate = (t) => (t ? new Date(t).toLocaleString() : "—");
+export async function request(url, method = "GET", body) {
+  const multipart = body instanceof FormData;
+  const res = await fetch(url, {
+    method,
+    headers: body && !multipart ? { "Content-Type": "application/json" } : {},
+    body: multipart ? body : JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const detail = (await res.json().catch(() => ({}))).detail;
+    throw Error(
+      typeof detail === "string"
+        ? detail
+        : detail
+          ? JSON.stringify(detail)
+          : res.status + " " + res.statusText,
+    );
+  }
+  return res;
+}
+export const api = async (...args) => (await request(...args)).json();
+export function useData(url, revision = 0) {
+  const [state, set] = useState({});
+  useEffect(() => {
+    let live = true;
+    api(url).then(
+      (data) => live && set({ url, data }),
+      (e) => live && set({ url, error: e.message }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [url, revision]);
+  return state.url === url ? state : {};
+}
+export function Feedback({ state }) {
+  return state.error ? (
+    <p class="error" role="alert">
+      {state.error}
+    </p>
+  ) : (
+    <p class="muted" role="status">
+      Loading…
+    </p>
+  );
+}
+export function Action({ children, run, disabled, primary = false }) {
+  const [busy, set] = useState(false),
+    { notify } = useApp();
+  return (
+    <button
+      type="button"
+      class={primary ? "primary" : ""}
+      disabled={disabled || busy}
+      onClick={async () => {
+        set(true);
+        try {
+          await run();
+        } catch (e) {
+          notify(e.message, true);
+        } finally {
+          set(false);
+        }
+      }}
+    >
+      {busy ? "Working…" : children}
+    </button>
+  );
+}
+export function Form({
+  children,
+  submit,
+  label,
+  disabled = false,
+  primary = false,
+}) {
+  const [busy, set] = useState(false),
+    [error, fail] = useState("");
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (busy) return;
+        const values = Object.fromEntries(new FormData(e.currentTarget));
+        set(true);
+        fail("");
+        try {
+          await submit(values);
+        } catch (e) {
+          fail(e.message);
+        } finally {
+          set(false);
+        }
+      }}
+    >
+      {children}
+      {error && (
+        <p class="error" role="alert">
+          {error}
+        </p>
+      )}
+      <button disabled={busy || disabled} class={primary ? "primary" : ""}>
+        {busy ? "Working…" : label}
+      </button>
+    </form>
+  );
+}
+export function Dialog({ title, close, children }) {
+  const ref = useRef();
+  useEffect(() => {
+    const d = ref.current;
+    d.showModal();
+    return () => d.close();
+  }, []);
+  return (
+    <dialog ref={ref} onCancel={close}>
+      <header>
+        <h2>{title}</h2>
+        <button aria-label="Close dialog" onClick={close}>
+          ×
+        </button>
+      </header>
+      {children}
+    </dialog>
+  );
+}
+export function Slug({ label = "Name" }) {
+  return (
+    <label>
+      {label}
+      <input
+        name="name"
+        required
+        maxLength={64}
+        pattern="[a-z0-9][a-z0-9\-]{0,63}"
+        placeholder="e.g. workshop-fixtures"
+      />
+      <small>Lowercase letters, digits and dashes</small>
+    </label>
+  );
+}
+export function Filaments({ value = "" }) {
+  const { meta } = useApp();
+  return (
+    <label>
+      Filament
+      <select name="filament" aria-label="Filament">
+        <option value="">Unassigned</option>
+        {meta.filaments.map((f) => (
+          <option key={f.name} selected={value === f.name}>
+            {f.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+export const Chip = ({ children }) => <span class="chip">{children}</span>;
+export function Head({ title, children, back }) {
+  return (
+    <div class="pagehead">
+      {back && (
+        <a class="crumb" href={back.href}>
+          ‹ {back.text}
+        </a>
+      )}
+      <div class="headingrow">
+        <h1>{title}</h1>
+        {children}
+      </div>
+    </div>
+  );
+}
+export function Editor({ title, text, url }) {
+  const { refresh, notify } = useApp();
+  return (
+    <details class="panel">
+      <summary>{title}</summary>
+      <Form
+        label={"Save " + title.toLowerCase()}
+        submit={async (v) => {
+          await api(url, "PUT", v);
+          refresh();
+          notify(title + " saved");
+        }}
+      >
+        <label>
+          Markdown
+          <textarea key={text} name="text" rows="12" defaultValue={text} />
+        </label>
+      </Form>
+    </details>
+  );
+}
+export function ModelField({ role, value, optional = false }) {
+  const [catalog, set] = useState([]),
+    [error, fail] = useState(""),
+    [busy, loading] = useState(false),
+    [selected, select] = useState(value || "");
+  const model = catalog.find((m) => m.id === selected);
+  async function load(refresh = false) {
+    loading(true);
+    fail("");
+    try {
+      set(
+        await api(
+          "/api/settings/available-models/" +
+            role +
+            (refresh ? "?refresh=true" : ""),
+        ),
+      );
+    } catch (e) {
+      fail(e.message);
+    } finally {
+      loading(false);
+    }
+  }
+  return (
+    <div>
+      <label>
+        Model
+        <input
+          name={role + ".model"}
+          list={"models-" + role}
+          defaultValue={value || ""}
+          placeholder={optional ? "Use configured model" : "Search models"}
+          onInput={(e) => select(e.currentTarget.value)}
+          onFocus={() => {
+            if (!catalog.length && !busy && !error) load();
+          }}
+        />
+      </label>
+      <datalist id={"models-" + role}>
+        {catalog.map((m) => (
+          <option value={m.id} key={m.id}>
+            {m.name} · In {m.price_in_per_m ?? "—"} / Out{" "}
+            {m.price_out_per_m ?? "—"} USD per 1M · {m.context ?? "—"} tokens
+          </option>
+        ))}
+      </datalist>
+      {model && (
+        <p>
+          <small>
+            {model.name} · Input {model.price_in_per_m ?? "—"} / output{" "}
+            {model.price_out_per_m ?? "—"} USD per 1M · {model.context ?? "—"}{" "}
+            tokens
+          </small>
+        </p>
+      )}
+      <button type="button" disabled={busy} onClick={() => load(true)}>
+        {busy ? "Loading models…" : "Refresh list"}
+      </button>
+      {error && <p class="error">{error}</p>}
+    </div>
+  );
+}
+export function RoleFields({ role, cfg, optional = false }) {
+  const { meta } = useApp(),
+    def = meta.roles[role];
+  return (
+    <fieldset>
+      <legend>{def.label}</legend>
+      <small>
+        {def.input.join(" + ")} input · {def.output} output
+      </small>
+      <ModelField role={role} value={cfg?.model} optional={optional} />
+      <div class="fields">
+        {Object.keys(def.settings).map((k) => (
+          <label key={k}>
+            {k.replaceAll("_", " ")}
+            {meta.setting_choices[k] ? (
+              <select name={role + "." + k}>
+                {optional && <option value="">Default</option>}
+                {meta.setting_choices[k].map((o) => (
+                  <option selected={cfg?.[k] === o}>{o}</option>
+                ))}
+              </select>
+            ) : (
+              <input
+                type="number"
+                step={k === "temperature" ? "any" : 1}
+                min={k === "temperature" || k === "top_n" ? 0 : 1}
+                name={role + "." + k}
+                defaultValue={cfg?.[k] ?? ""}
+                placeholder={optional ? "Default" : ""}
+                required={!optional}
+              />
+            )}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+export function roleValues(values) {
+  const roles = {};
+  for (const [key, val] of Object.entries(values)) {
+    if (!key.includes(".") || val === "") continue;
+    const [role, k] = key.split(".");
+    (roles[role] ??= {})[k] = ["model", "reasoning_effort", "quality"].includes(
+      k,
+    )
+      ? val
+      : Number(val);
+  }
+  return roles;
+}
+export function JobPanel({ job }) {
+  if (!job) return null;
+  return (
+    <section class="job panel">
+      <div class="row">
+        <h2>{job.kind.toUpperCase()} job</h2>
+        <Chip>{job.status}</Chip>
+        <b>{usd(job.cost_usd)}</b>
+      </div>
+      {job.step && <p>{job.step}</p>}
+      {job.error && (
+        <p class="error" role="alert">
+          {job.error}
+        </p>
+      )}
+      <details open={active(job)}>
+        <summary>Job log ({job.log.length})</summary>
+        <pre>
+          {job.log.map((l) => l.t + "  " + l.msg).join("\n") ||
+            "Waiting for first step."}
+        </pre>
+      </details>
+      {active(job) && (
+        <Action
+          disabled={job.cancel_requested}
+          run={() => api("/api/jobs/" + job.id + "/cancel", "POST")}
+        >
+          {job.cancel_requested ? "Cancellation requested" : "Cancel job"}
+        </Action>
+      )}
+    </section>
+  );
+}

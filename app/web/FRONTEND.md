@@ -1,0 +1,161 @@
+# Frontend spec
+
+The backend is done; this file describes what the frontend must do. Stack is open.
+
+## Ground rules
+
+- **One responsive site.** Same app on desktop and phone; the layout adapts. Mobile-first for the
+  flows marked 📱 below.
+- **Served by the backend.** Build output goes to `app/web/dist/` (gitignored); the backend serves it at `/`
+  when that folder exists. API at `/api/...`, files (renders, STL, refs, concept images) at `/files/...`.
+- **Dev:** run the backend (`python -m cadpipe`, port 8420) and proxy `/api` and `/files` to it from the
+  dev server. No CORS setup needed then.
+- **No auth.** Access is tailnet-only.
+- **Jobs are async.** Anything that calls a model or the runner returns a job (`id`, `status`, `step`, `log`,
+  `cost_usd`). Poll `GET /api/jobs/{id}` every 2 s while `queued`/`running`, then reload the affected data.
+  Only one job runs at a time on the server; others wait as `queued`. Starting a second job on the same
+  part returns 409.
+- **Errors:** API errors come back as `{"detail": "..."}` with 400/404/409/502. Show the text.
+- **Costs** are USD; show them with 2–3 decimals. Show running cost live on job progress.
+
+## Navigation
+
+Top-level: **Projects** · **Queue** · **Settings**. A small global indicator for the running job
+(step text + cost) that links to its part/project. Badge with the number of queued parts per filament on Queue.
+
+---
+
+## 1. Projects (home) 📱
+
+**Purpose:** overview and entry point.
+
+Shows:
+- list of projects (`GET /api/projects`): name, number of parts, counts per status, number of new ideas
+- "new project" (name = lowercase, digits, dashes) → `POST /api/projects {name}`; the context file is
+  created from a template
+
+## 2. Project page
+
+**Purpose:** project context, its parts, and its ideas. Data: `GET /api/projects/{p}`
+(returns `context`, `parts[]`, `ideas[]`).
+
+Sections:
+- **Context** (Markdown editor, collapsed by default on mobile) → `PUT /api/projects/{p}/context {text}`.
+  This file drives idea generation and specs, so the editor should be comfortable on desktop.
+- **Parts** list: title, status chip, filament, iterations, cost, thumbnail
+  (`/files/projects/{p}/parts/{part}/out/render_iso.png`, may not exist yet). Click → Part page.
+  Filter by status.
+- **New part** (manual, e.g. from a sketch): name, title, filament (dropdown from `GET /api/filaments`),
+  copies → `POST /api/projects/{p}/parts`. Then go to the Part page to upload a sketch and run.
+- **Ideas** → see Ideas view (can be a tab on this page).
+
+## 3. Ideas view 📱
+
+**Purpose:** generate, browse and greenlight ideas for one project.
+
+- **Generate** button with an optional text field ("extra direction") and an optional per-run model
+  override → `POST /api/projects/{p}/ideas/generate {prompt, overrides}` → job.
+- **Idea cards** (`GET /api/projects/{p}/ideas`, sorted by score): concept image if any
+  (`/files/projects/{p}/ideas/{image}`), title, summary, score + reason, printed parts, extra parts, filament,
+  orientation, structure notes, effort.
+- Filter: new / greenlit / rejected.
+- Card actions:
+  - **Greenlight** (optional part name) → `POST .../ideas/{id}/greenlight {part_name}` → returns the new
+    part; offer "open part" / "start CAD now".
+  - **Reject** → `POST .../ideas/{id}/reject`
+  - **Generate image** (for cards without one) → `POST .../ideas/{id}/image` → job
+
+## 4. Part page (the main working screen)
+
+Data: `GET /api/projects/{p}/parts/{part}` returns
+`meta`, `spec`, `params[]`, `params_error?`, `history[]`, `report`, `refs[]`, `has_script`, `active_job`, `files_base`.
+
+### Header 📱
+- title, project, **status** (`idea → greenlit → spec → modeling → review → ready → queued → printed`)
+- filament (dropdown, from filaments.md), copies, orientation → `PATCH .../parts/{part} {filament, copies, orientation, title}`
+- total cost (`meta.cost_usd`), iteration count
+- active job progress (step, log, cost, cancel → `POST /api/jobs/{id}/cancel`)
+
+### Renders 📱
+- four renders from the latest run: `{files_base}/out/render_{iso,front,top,right}.png`
+  (add a cache-buster, files are overwritten each run)
+- size line from `report.bbox.size` (X × Y × Z mm)
+- **3D viewer** (desktop): load `{files_base}/out/part.stl`, orbit/zoom, ideally a measure tool.
+  Z is up and is the print direction; show the bed plane at Z=0.
+
+### Review 📱
+- latest history entry: verdict (`pass` / `fail` / `error` / `manual`), summary, `checks[]` table
+  (check, expected, measured, ok), `issues[]`
+- printability from `report.printability`: `flags[]` (show prominently), bed contact area, overhang area
+- runner error + traceback if `report.ok == false`
+
+### Chat / run 📱
+- text box "change request" → `POST .../run {instruction}`
+- options: "rewrite spec" (`regenerate_spec: true`), per-role model override for this run
+  (`overrides: {coder: {model, reasoning_effort, max_iterations}, reviewer: {...}, spec: {...}}`;
+  model list from Settings endpoints)
+- the first run on a new part has no instruction needed: the Spec agent writes SPEC.md if it's still the template
+- show the job's step/log live
+
+### Spec (desktop-first)
+- Markdown view/editor of SPEC.md → `PUT .../spec {text}`
+- **References:** list `refs[]` as thumbnails/links (`{files_base}/refs/{name}`), upload
+  (`POST .../refs`, multipart field `file`; png/jpg/webp/step/stl/pdf/md/txt). Uploading a sketch photo
+  then running is the main manual entry path. 📱 upload from phone camera is useful.
+
+### Parameters (desktop)
+- table from `params[]`: name, value (editable; int/float/bool/str), comment
+- **Rebuild** → `POST .../params {changes: {name: value}}` → job (no LLM, just runner; takes seconds to
+  tens of seconds on the server)
+- show `params_error` if the script doesn't parse
+
+### Iterations (desktop)
+- timeline from `history[]`: iteration, time, models used, verdict, summary, cost, note
+- thumbnail per iteration: `{files_base}/out/iter-{NNN}/render_iso.png` (NNN = zero-padded 3 digits)
+- **compare** two iterations side by side (renders + `out/iter-NNN/report.json` + script diff from
+  `out/iter-NNN/part.py`)
+- **roll back** → `POST .../rollback/{iteration}` → job (restores that script and rebuilds)
+
+### Actions 📱
+- **Approve** → `POST .../approve` → copies STL into `print/queue/<filament>/<project>/` and commits the
+  part's sources to git. Needs a filament set; show the returned path. Disabled while a job runs.
+- **Unqueue** (when queued) → `POST .../unqueue`
+- **Mark printed** (when queued) → `POST .../printed`
+- downloads: `{files_base}/out/part.stl`, `part.step`
+- script view (read-only, desktop) → `GET .../script`
+
+On mobile, the order is: header, renders, review, chat, approve. Spec, parameters, iterations,
+3D viewer and diffs can be hidden behind "more" or left to desktop.
+
+## 5. Queue 📱
+
+**Purpose:** see what to print, grouped the way I'll print it.
+
+- `GET /api/queue?group_by=filament|project&include_done=false`
+- toggle grouping by **filament** (default) or **project**
+- per group: items with part, project, filament, copies, file path; link to Part page
+- per item: **mark printed** (`POST /api/projects/{p}/parts/{part}/printed`), download STL (`/files/{path}`)
+- toggle "show printed" (`include_done=true`)
+- show the filament list (`filaments` in the response) so I can see what's loaded vs. what's queued
+
+## 6. Settings
+
+**Purpose:** choose the model and settings per role; see spend.
+
+- `GET /api/settings/models` → `roles` (current config), `definitions` (label, required input/output,
+  default settings per role), `setting_choices` (allowed values for `reasoning_effort`, `quality`)
+- per role: a **model dropdown** from `GET /api/settings/available-models/{role}` (already filtered to models
+  that can do that role, e.g. vision for spec/reviewer, image output for concept_image), showing name,
+  price in/out per 1M tokens, context length; searchable. "Refresh list" → `?refresh=true`.
+- per role: the extra settings from `definitions[role].settings` (temperature, runs, ideas_per_run, keep,
+  quality, top_n, reasoning_effort, max_iterations) as appropriate inputs
+- **Save** → `PUT /api/settings/models {roles: {role: {model, ...}}}`. The backend writes
+  `app/agents/models.yaml`.
+- **Spend:** `GET /api/spend` → `local` (this month: total, calls, by role, by model) and `openrouter`
+  (`usage_monthly`, `limit`, `limit_remaining`, `limit_reset`) or `openrouter_error`
+- server health: `GET /api/health` (`has_api_key`)
+
+## Other endpoints
+
+- `GET /api/meta`: statuses, role definitions, filaments, printer data (useful at startup)
+- `GET /api/jobs?project=&part=&limit=`: job history (a small "activity" view is nice to have)
