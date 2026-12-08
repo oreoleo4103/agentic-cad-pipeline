@@ -6,7 +6,8 @@
 - [x] Decisions:
   - OpenRouter for all models, direct API calls per role (no OpenCode, no subscription workarounds)
   - Per-role model settings in the UI, stored in `app/agents/models.yaml`, overridable per run
-  - Print queue = folders `print/queue/<filament>/<project>/`, filaments in `print/filaments.md`
+  - Print queue = STLs in an output folder outside the repo (`CADPIPE_PRINT_OUT`,
+    `<filament>/<project>/`), synced one way to my devices via Nextcloud; filaments in `print/filaments.md`
   - No printer control, no batch planner, no filament tracking system
   - One responsive website, tailnet-only
   - Server: Fujitsu Futro S930
@@ -25,7 +26,7 @@
   - [x] Rebuild (parameter edit) and rollback jobs
   - [x] Ideation: brainstorm runs with different angles → filter → concept images → idea cards,
         greenlight (creates part, copies concept image into refs) / reject
-  - [x] Print queue: approve → STL into queue (+ git commit), unqueue, mark printed → done
+  - [x] Print queue: approve → STL into the output folder (+ git commit), unqueue, mark printed (status only)
   - [x] Single-worker job queue with persistence, progress log, cost, cancel
   - [x] Settings API: models per role, OpenRouter model lists filtered per role, spend
   - [x] HTTP API for all of the above, file serving for renders/STL/refs/images
@@ -41,7 +42,8 @@
 - [ ] Build the frontend from `app/web/FRONTEND.md` (output to `app/web/dist/`)
 
 ### Server
-- [ ] Install the Futro (follow `app/deploy/SETUP.md`): Linux, Tailscale, uv, repo, service, `tailscale serve`
+- [ ] Install the Futro (follow `app/deploy/SETUP.md`): Linux, Tailscale, uv, repo, service, `tailscale serve`,
+  `/srv/print-out` as Nextcloud external storage
 - [ ] Check RAM (target ≥ 8 GB) and render speed in practice
 - [ ] OpenRouter account, key in `app/deploy/cadpipe.env`, monthly limit
 

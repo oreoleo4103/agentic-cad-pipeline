@@ -1,9 +1,8 @@
 # generated CAD output
 projects/*/parts/*/out/
 
-# print queue (files come and go)
-print/queue/
-print/done/
+# default print output folder (CADPIPE_PRINT_OUT); the server uses /srv/print-out
+print/out/
 
 # runtime state + secrets
 app/.state/

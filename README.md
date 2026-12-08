@@ -12,7 +12,7 @@ Self-hosted pipeline from idea to printed part: LLM idea generation → agentic 
 ```
 app/        code (server, web, agents, deploy)
 projects/   one folder per project: context, ideas, parts
-print/      filaments.md, printer.yaml, queue/, done/
+print/      filaments.md, printer.yaml (STLs go to $CADPIPE_PRINT_OUT, default print/out/)
 ```
 
 ## Run locally

@@ -11,7 +11,7 @@
                        │       │       │
              Ideation  │  CAD loop     │  Print queue
                        │       │       │
-          OpenRouter ◄─┘  build123d    └─► print/queue/<filament>/<project>/
+          OpenRouter ◄─┘  build123d    └─► $CADPIPE_PRINT_OUT/<filament>/<project>/ ──► Nextcloud
           (all models,    runner
           incl. images)   (local, no LLM)
                        │
@@ -45,16 +45,15 @@ agentic-cad-pipeline/
   print/
     filaments.md
     printer.yaml    # build volume, overhang limit, clearances (used by runner + agents)
-    queue/<filament>/<project>/<part>[__xN].stl   (gitignored)
-    done/<filament>/<project>/...                 (gitignored)
+    out/            # default print output folder if CADPIPE_PRINT_OUT is unset (gitignored)
   VISION.md
   ARCHITECTURE.md
   PROGRESS.md
   README.md
 ```
 
-**Git:** sources only (code, scripts, specs, refs, Markdown). Generated output (`out/`, `print/queue/`,
-`print/done/`) is gitignored. Each approved CAD iteration is a commit, so any version can be restored.
+**Git:** sources only (code, scripts, specs, refs, Markdown). Generated output (`out/`, `print/out/`) is
+gitignored; the real print output folder lives outside the repo. Each approved CAD iteration is a commit, so any version can be restored.
 
 ## Part lifecycle
 
@@ -102,7 +101,7 @@ Reviewer and Coder should be different models.
    variables, final solid in `part`.
 4. **Reviewer** compares against `SPEC.md` → pass, or a list of fixes back to the Coder.
 5. Repeat until pass or the iteration cap. Then **I** approve, edit parameters, or send notes.
-6. **Approve** → commit + export STL to `print/queue/<filament>/<project>/`.
+6. **Approve** → commit + write STL to `$CADPIPE_PRINT_OUT/<filament>/<project>/`.
 
 Parameter edits from the UI re-run step 3 only (no LLM). Every iteration is snapshotted to
 `out/iter-NNN/` (script + renders + report) for the timeline, diffs and rollback; approve commits the
@@ -120,12 +119,18 @@ part's sources to git.
 
 ## Print queue
 
-- Folders only: `print/queue/<filament>/<project>/`. Filament folder names must match entries in
+- Approve writes the STL to an output folder outside the repo, set with `CADPIPE_PRINT_OUT`
+  (default `<repo>/print/out`; on the server `/srv/print-out`). Layout:
+  `<filament>/<project>/<part>[__xN].stl`. Filament folder names must match entries in
   `print/filaments.md`; the pipeline only exports to filaments listed there.
 - Count goes in the filename (`__x4`).
-- "Mark printed" moves the file to `print/done/` with the same structure.
+- The output folder is synced to my devices through Nextcloud (mounted as Local external storage). Sync is
+  one way: nothing comes back into the pipeline. I open files from there in Bambu Studio and delete them
+  after printing.
+- The queue page lists whatever STLs are currently in the output folder, so deleted files drop out.
+- "Mark printed" only sets the part status to `printed`; it never moves or deletes files. There is no
+  `done/` folder. "Unqueue" deletes the file if it is still there and sets the status back to `review`.
 - No printer control, no plate planning: I slice in Bambu Studio.
-- `print/` stays a local folder on the server; files are downloaded from the site to open in Bambu Studio.
 
 ## Jobs
 

@@ -11,6 +11,8 @@ ExecStart=/home/leo/agentic-cad-pipeline/app/server/.venv/bin/python -m cadpipe
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
+# group-writable output so Nextcloud (group www-data) can delete files in /srv/print-out
+UMask=0002
 
 [Install]
 WantedBy=multi-user.target

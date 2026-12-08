@@ -49,9 +49,53 @@ tailscale serve status        # shows the https://<machine>.<tailnet>.ts.net URL
 ```
 Don't use `tailscale funnel` (that would make it public).
 
-## 6. Print files
-Approved parts land in `~/agentic-cad-pipeline/print/` on the server. Download them from the queue page in the
-web UI and open them in Bambu Studio. There is no network share.
+## 6. Print output folder, synced through Nextcloud
+Approved STLs go to `/srv/print-out/<filament>/<project>/<part>[__xN].stl`. Nextcloud mounts that folder
+as Local external storage, so it syncs to my devices. Sync is one way: the pipeline only writes; I delete
+files from my devices after printing, and they drop out of the queue page.
+
+Nextcloud runs in Docker (`/opt/nextcloud/compose.yml`, service `app`, container `nextcloud-app`); its
+`www-data` is uid/gid 33, same as the host's `www-data`. The shared group is therefore the host `www-data`
+group (gid 33): it is the container user's primary group, so no `group_add` is needed (Apache would drop
+supplementary groups anyway when it switches to www-data).
+
+Folder: owned by me, group `www-data`, mode 2775 (setgid, so new files and folders keep the group).
+`cadpipe.service` sets `UMask=0002` so the folders it creates stay group-writable and Nextcloud can delete.
+```bash
+sudo mkdir -p /srv/print-out
+sudo chown leo:www-data /srv/print-out
+sudo chmod 2775 /srv/print-out
+sudo usermod -aG www-data leo           # takes effect for new logins / after restarting cadpipe
+```
+
+Bind-mount it read-write into the Nextcloud container: add to `services.app.volumes` in
+`/opt/nextcloud/compose.yml`
+```yaml
+      - /srv/print-out:/mnt/print-out
+```
+and recreate the container:
+```bash
+cd /opt/nextcloud && sudo docker compose up -d app
+```
+
+Enable External storage and add a "Local" storage for the mount, with "Check for changes: once every
+direct access" (`filesystem_check_changes = 1`):
+```bash
+occ() { sudo docker exec -u www-data nextcloud-app php occ "$@"; }
+occ app:enable files_external
+occ files_external:create "Print out" local null::null -c datadir=/mnt/print-out   # prints the mount id
+occ files_external:option <id> filesystem_check_changes 1
+occ files_external:applicable --add-user <nextcloud user> <id>   # optional: only my account
+occ files_external:verify <id>
+```
+(Same thing in the web UI: Administration settings → External storage → Local, folder `/mnt/print-out`,
+gear icon → "Check for changes: Once every direct access".)
+
+Point the pipeline at it in `cadpipe.env` and restart:
+```bash
+CADPIPE_PRINT_OUT=/srv/print-out
+sudo systemctl restart cadpipe
+```
 
 ## Notes
 - One job runs at a time. Renders are CPU-bound; expect seconds to tens of seconds per iteration on this box.
