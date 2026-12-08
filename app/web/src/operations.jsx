@@ -15,12 +15,8 @@ import {
 } from "./shared";
 export function Queue() {
   const { rev, refresh, notify } = useApp(),
-    [group, set] = useState("filament"),
-    [done, include] = useState(false);
-  const state = useData(
-    "/api/queue?group_by=" + group + "&include_done=" + done,
-    rev,
-  );
+    [group, set] = useState("filament");
+  const state = useData("/api/queue?group_by=" + group, rev);
   return (
     <>
       <Head title="Print queue" />
@@ -32,14 +28,6 @@ export function Queue() {
             </button>
           ))}
         </div>
-        <label class="inline">
-          <input
-            type="checkbox"
-            checked={done}
-            onChange={(e) => include(e.target.checked)}
-          />
-          Show printed
-        </label>
       </div>
       {!state.data ? (
         <Feedback state={state} />
@@ -56,7 +44,10 @@ export function Queue() {
             {state.data.groups.length === 0 && (
               <div class="empty">
                 <h3>Queue is empty</h3>
-                <p>Approve a part to add its STL to the print queue.</p>
+                <p>
+                  Approve a part to write its STL to the print output folder.
+                  Files you delete there drop out of this list.
+                </p>
               </div>
             )}
             {state.data.groups.map((g) => (
@@ -70,31 +61,35 @@ export function Queue() {
                       {i.project} / {i.part}
                     </a>
                     <p>
-                      {i.filament} · {i.copies} copies · {i.state}
+                      {i.filament} · {i.copies}{" "}
+                      {i.copies === 1 ? "copy" : "copies"}
                     </p>
                     <small>{i.path}</small>
                     <div class="row">
-                      <a download href={"/files/" + i.path}>
+                      <a download href={"/print-out/" + i.path}>
                         Download STL
                       </a>
-                      {i.state === "queued" && (
-                        <Action
-                          run={async () => {
-                            const r = await api(
-                              "/api/projects/" +
-                                i.project +
-                                "/parts/" +
-                                i.part +
-                                "/printed",
-                              "POST",
-                            );
-                            refresh();
-                            notify(r.path);
-                          }}
-                        >
-                          Mark printed
-                        </Action>
-                      )}
+                      <Action
+                        run={async () => {
+                          await api(
+                            "/api/projects/" +
+                              i.project +
+                              "/parts/" +
+                              i.part +
+                              "/printed",
+                            "POST",
+                          );
+                          refresh();
+                          notify(
+                            i.project +
+                              "/" +
+                              i.part +
+                              " marked printed. The file stays in the output folder until you delete it.",
+                          );
+                        }}
+                      >
+                        Mark printed
+                      </Action>
                     </div>
                   </article>
                 ))}
@@ -110,9 +105,7 @@ export function Queue() {
                   {
                     state.data.groups
                       .flatMap((g) => g.items)
-                      .filter(
-                        (i) => i.filament === f.name && i.state === "queued",
-                      ).length
+                      .filter((i) => i.filament === f.name).length
                   }{" "}
                   queued
                 </Chip>

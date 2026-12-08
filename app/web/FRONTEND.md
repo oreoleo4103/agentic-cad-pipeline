@@ -117,10 +117,12 @@ Data: `GET /api/projects/{p}/parts/{part}` returns
 - **roll back** → `POST .../rollback/{iteration}` → job (restores that script and rebuilds)
 
 ### Actions 📱
-- **Approve** → `POST .../approve` → copies STL into `print/queue/<filament>/<project>/` and commits the
-  part's sources to git. Needs a filament set; show the returned path. Disabled while a job runs.
-- **Unqueue** (when queued) → `POST .../unqueue`
-- **Mark printed** (when queued) → `POST .../printed`
+- **Approve** → `POST .../approve` → writes the STL to the print output folder (`CADPIPE_PRINT_OUT`,
+  `<filament>/<project>/<part>[__xN].stl`) and commits the part's sources to git. Needs a filament set; show
+  the returned path (relative to the output folder). Disabled while a job runs.
+- **Unqueue** (when queued) → `POST .../unqueue` → deletes the file if it is still there, status back to `review`
+- **Mark printed** (when queued) → `POST .../printed` → `{"ok": true}`. Status only; the file stays in the
+  output folder until I delete it there.
 - downloads: `{files_base}/out/part.stl`, `part.step`
 - script view (read-only, desktop) → `GET .../script`
 
@@ -131,11 +133,16 @@ On mobile, the order is: header, renders, review, chat, approve. Spec, parameter
 
 **Purpose:** see what to print, grouped the way I'll print it.
 
-- `GET /api/queue?group_by=filament|project&include_done=false`
+The queue is whatever STLs are currently in the print output folder. That folder is synced to my devices
+through Nextcloud (one way); I delete files there after printing and they drop out of this list. There is
+no "printed" state on this page.
+
+- `GET /api/queue?group_by=filament|project`
 - toggle grouping by **filament** (default) or **project**
-- per group: items with part, project, filament, copies, file path; link to Part page
-- per item: **mark printed** (`POST /api/projects/{p}/parts/{part}/printed`), download STL (`/files/{path}`)
-- toggle "show printed" (`include_done=true`)
+- per group: items with part, project, filament, copies, file path (relative to the output folder); link to
+  Part page
+- per item: **mark printed** (`POST /api/projects/{p}/parts/{part}/printed`, sets the part status only; say
+  that the file stays until deleted), download STL (`/print-out/{path}`)
 - show the filament list (`filaments` in the response) so I can see what's loaded vs. what's queued
 
 ## 6. Settings

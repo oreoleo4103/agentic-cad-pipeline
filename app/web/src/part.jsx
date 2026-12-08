@@ -136,9 +136,14 @@ export function Part({ p, n }) {
   async function act(action) {
     const res = await api(url + "/" + action, "POST");
     refresh();
+    const msg = {
+      approve: "Written to print output: " + res.path,
+      printed:
+        "Marked printed. The file stays in the output folder until you delete it.",
+      unqueue: "Removed from queue",
+    }[action];
     notify(
-      (res.path || "Removed from queue") +
-        (res.git_error ? " · Commit failed: " + res.git_error : ""),
+      msg + (res.git_error ? " · Commit failed: " + res.git_error : ""),
       !!res.git_error,
     );
   }
