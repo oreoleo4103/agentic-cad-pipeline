@@ -6,7 +6,7 @@ Adjust paths in `cadpipe.service` if yours differ.
 ## 1. Packages
 ```bash
 sudo apt update
-sudo apt install -y git python3 python3-venv samba
+sudo apt install -y git python3 python3-venv
 curl -LsSf https://astral.sh/uv/install.sh | sh        # uv (Python env manager)
 curl -fsSL https://tailscale.com/install.sh | sh        # Tailscale
 sudo tailscale up
@@ -49,20 +49,9 @@ tailscale serve status        # shows the https://<machine>.<tailnet>.ts.net URL
 ```
 Don't use `tailscale funnel` (that would make it public).
 
-## 6. Share `print/` for Bambu Studio
-Add to `/etc/samba/smb.conf`:
-```ini
-[print]
-   path = /home/leo/agentic-cad-pipeline/print
-   read only = no
-   valid users = leo
-```
-```bash
-sudo smbpasswd -a leo
-sudo systemctl restart smbd
-```
-Then open `\\<server>\print` (or `smb://<server>/print`) from the PC. If you want SMB reachable only over
-the tailnet, add `interfaces = tailscale0 lo` and `bind interfaces only = yes` under `[global]`.
+## 6. Print files
+Approved parts land in `~/agentic-cad-pipeline/print/` on the server. Download them from the queue page in the
+web UI and open them in Bambu Studio. There is no network share.
 
 ## Notes
 - One job runs at a time. Renders are CPU-bound; expect seconds to tens of seconds per iteration on this box.

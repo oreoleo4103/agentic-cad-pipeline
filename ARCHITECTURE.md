@@ -125,7 +125,7 @@ part's sources to git.
 - Count goes in the filename (`__x4`).
 - "Mark printed" moves the file to `print/done/` with the same structure.
 - No printer control, no plate planning: I slice in Bambu Studio.
-- `print/` is shared over SMB (or downloaded from the site) so Bambu Studio on my PC can open it.
+- `print/` stays a local folder on the server; files are downloaded from the site to open in Bambu Studio.
 
 ## Jobs
 

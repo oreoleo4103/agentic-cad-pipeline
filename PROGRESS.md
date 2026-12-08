@@ -41,7 +41,7 @@
 - [ ] Build the frontend from `app/web/FRONTEND.md` (output to `app/web/dist/`)
 
 ### Server
-- [ ] Install the Futro (follow `app/deploy/SETUP.md`): Linux, Tailscale, uv, repo, service, `tailscale serve`, SMB share
+- [ ] Install the Futro (follow `app/deploy/SETUP.md`): Linux, Tailscale, uv, repo, service, `tailscale serve`
 - [ ] Check RAM (target ≥ 8 GB) and render speed in practice
 - [ ] OpenRouter account, key in `app/deploy/cadpipe.env`, monthly limit
 
