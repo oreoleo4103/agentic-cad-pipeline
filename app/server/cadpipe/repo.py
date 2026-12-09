@@ -232,7 +232,11 @@ class Repo:
         if not d.exists():
             return []
         ideas = [self._read_yaml(f) for f in sorted(d.glob("*.yaml"))]
-        return sorted(ideas, key=lambda i: (-(i.get("score") or 0), i.get("id", "")))
+        own = sorted((i for i in ideas if i.get("source") == "manual"), key=lambda i: i.get("created", ""),
+                     reverse=True)  # my own notes first, newest first
+        generated = sorted((i for i in ideas if i.get("source") != "manual"),
+                           key=lambda i: (-(i.get("score") or 0), i.get("id", "")))
+        return own + generated
 
     def read_idea(self, project: str, idea_id: str) -> dict[str, Any]:
         f = self.ideas_dir(project) / f"{check_slug(idea_id)}.yaml"

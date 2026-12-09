@@ -13,7 +13,7 @@ from .agents import Agents
 from .jobs import JobContext
 from .openrouter import extract_json
 from .photos import Photos
-from .repo import Repo, now, slugify
+from .repo import Invalid, Repo, now, slugify
 
 # One brainstorm run per angle; `runs` in the settings picks how many of these are used.
 ANGLES = [
@@ -108,6 +108,38 @@ class Ideation:
         self.repo.write_idea(p, rec)
         return {"image": fname}
 
+    def note(self, project: str, title: str, summary: str = "", inspired_by: str | None = None) -> dict[str, Any]:
+        """An idea LK writes down himself (e.g. sparked by a generated one). Not part of the context."""
+        self.repo.get_project(project)
+        title = (title or "").strip()
+        if not title:
+            raise Invalid("give the idea a title")
+        if len(title) > 200 or len(summary or "") > 4000:
+            raise Invalid("idea text too long")
+        source = self.repo.read_idea(project, inspired_by) if inspired_by else None
+        rec = {"id": f"{slugify(title)[:40]}-{uuid.uuid4().hex[:4]}", "status": "new", "created": now(),
+               "source": "manual", "title": title, "summary": (summary or "").strip(),
+               "inspired_by": inspired_by if source else None,
+               "inspired_by_title": source.get("title") if source else None,
+               "printed_parts": [], "extra_parts": [], "filament": None, "orientation": None,
+               "structure_notes": None, "effort": None, "score": None, "reason": None,
+               "image_prompt": None, "image": None}
+        self.repo.write_idea(project, rec)
+        return rec
+
+    def edit(self, project: str, idea_id: str, title: str | None = None, summary: str | None = None) -> dict[str, Any]:
+        rec = self.repo.read_idea(project, idea_id)
+        if title is not None:
+            if not title.strip():
+                raise Invalid("give the idea a title")
+            rec["title"] = title.strip()[:200]
+        if summary is not None:
+            rec["summary"] = summary.strip()[:4000]
+        if title is not None or summary is not None:
+            rec["image_prompt"] = None  # image follows the edited text
+        self.repo.write_idea(project, rec)
+        return rec
+
     def greenlight(self, project: str, idea_id: str, part_name: str | None = None) -> dict[str, Any]:
         rec = self.repo.read_idea(project, idea_id)
         name = slugify(part_name or rec.get("title") or idea_id)
@@ -131,7 +163,10 @@ class Ideation:
     # ---------- helpers ----------
     def _base_context(self, p: str) -> str:
         existing = [f"- {m['name']}: {m.get('title')} ({m['status']})" for m in self.repo.list_parts(p)]
-        old = [f"- {i.get('title')} ({i.get('status')})" for i in self.repo.list_ideas(p)]
+        old = []
+        for i in self.repo.list_ideas(p):
+            tag = ", LK's own idea" if i.get("source") == "manual" else ""
+            old.append(f"- {i.get('title')} ({i.get('status')}{tag})")
         filaments = "\n".join(f"- {f['name']} {f['notes']}" for f in self.repo.filaments()) or "(none listed)"
         return (
             f"# Project context\n{self.repo.read_context(p)}\n\n"

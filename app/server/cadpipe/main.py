@@ -60,6 +60,18 @@ class IdeasRun(BaseModel):
     overrides: dict[str, dict[str, Any]] | None = None
 
 
+class NewIdea(BaseModel):
+    title: str
+    summary: str = ""
+    inspired_by: str | None = None
+    generate_image: bool = False
+
+
+class IdeaPatch(BaseModel):
+    title: str | None = None
+    summary: str | None = None
+
+
 class Greenlight(BaseModel):
     part_name: str | None = None
 
@@ -137,6 +149,16 @@ def create_app(services: Services | None = None) -> FastAPI:
     @app.get("/api/projects/{project}/ideas")
     def list_ideas(project: str):
         return repo.list_ideas(project)
+
+    @app.post("/api/projects/{project}/ideas")
+    def note_idea(project: str, body: NewIdea):
+        rec = svc.ideation.note(project, body.title, body.summary, body.inspired_by)
+        job = asdict(jobs.submit("idea_image", project, None, idea_id=rec["id"])) if body.generate_image else None
+        return {"idea": rec, "job": job}
+
+    @app.patch("/api/projects/{project}/ideas/{idea_id}")
+    def edit_idea(project: str, idea_id: str, body: IdeaPatch):
+        return svc.ideation.edit(project, idea_id, body.title, body.summary)
 
     @app.post("/api/projects/{project}/ideas/generate")
     def generate_ideas(project: str, body: IdeasRun):
