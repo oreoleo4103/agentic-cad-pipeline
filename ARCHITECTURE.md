@@ -128,6 +128,9 @@ Agents get a text list of all photos (`IMG-n: description`) in the context, and 
 3. Concept images for the top few only.
 4. Curated cards in the UI. Greenlight → creates a part with a draft spec, concept image and
    proposed orientation.
+5. My own ideas: I can note an idea by hand (often sparked by a generated card; the link is kept as
+   `inspired_by`). It is an idea card like the others (optional single concept image, greenlight/reject),
+   not part of the context; Brainstorm only sees its title in the "don't repeat" list.
 
 ## Print queue
 
