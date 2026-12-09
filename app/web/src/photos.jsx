@@ -1,12 +1,19 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, useApp, Chip } from "./shared";
 
-// Shrink in the browser before upload: phone photos are 3–12 MB, the server keeps 1600 px anyway.
+// Shrink in the browser before upload: phone photos are 12–50 MP, the server keeps 1600 px anyway.
+// Decoding straight to the target width keeps memory low on phones (a full 50 MP decode is ~200 MB).
 // createImageBitmap applies the EXIF orientation; the canvas drops EXIF (incl. GPS).
-async function shrink(file, maxSide = 2048) {
+async function shrink(file, maxSide = 1600) {
   try {
-    const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
-    const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+    const big = file.size > 600 * 1024;
+    const bmp = await createImageBitmap(
+      file,
+      big
+        ? { imageOrientation: "from-image", resizeWidth: maxSide, resizeQuality: "high" }
+        : { imageOrientation: "from-image" },
+    );
+    const scale = Math.min(1, (big ? 2 * maxSide : maxSide) / Math.max(bmp.width, bmp.height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(bmp.width * scale);
     canvas.height = Math.round(bmp.height * scale);
@@ -15,15 +22,107 @@ async function shrink(file, maxSide = 2048) {
     const blob = await new Promise((ok) =>
       canvas.toBlob(ok, "image/jpeg", 0.9),
     );
-    return blob || file;
+    canvas.width = canvas.height = 0; // free the backing store now
+    return blob ? new File([blob], "photo.jpg", { type: "image/jpeg" }) : file;
   } catch {
     return file; // let the server try (it gives a clear error if it can't read it)
   }
 }
 
+// In-page camera. The system camera app (<input capture>) sends the browser to the background, and
+// Android often kills the tab meanwhile ("not enough memory to complete the previous operation").
+// getUserMedia keeps everything inside the page. Needs HTTPS (tailscale serve) or localhost.
+function Camera({ onShot, onFallback, close }) {
+  const video = useRef(),
+    [stream, setStream] = useState(null),
+    [facing, setFacing] = useState("environment"),
+    [error, fail] = useState("");
+  useEffect(() => {
+    let live = true,
+      s = null;
+    navigator.mediaDevices
+      .getUserMedia({
+        audio: false,
+        video: {
+          facingMode: { ideal: facing },
+          width: { ideal: 1920 },
+          height: { ideal: 1440 },
+        },
+      })
+      .then((st) => {
+        s = st;
+        if (!live) return st.getTracks().forEach((t) => t.stop());
+        setStream(st);
+        video.current.srcObject = st;
+      })
+      .catch((e) =>
+        fail(
+          e.name === "NotAllowedError"
+            ? "Camera permission denied. Allow it in the browser's site settings, or use the gallery."
+            : "Camera not available: " + e.message,
+        ),
+      );
+    return () => {
+      live = false;
+      s?.getTracks().forEach((t) => t.stop());
+    };
+  }, [facing]);
+  async function shoot() {
+    const v = video.current;
+    if (!v?.videoWidth) return;
+    const c = document.createElement("canvas");
+    c.width = v.videoWidth;
+    c.height = v.videoHeight;
+    c.getContext("2d").drawImage(v, 0, 0);
+    const blob = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.92));
+    c.width = c.height = 0;
+    stream?.getTracks().forEach((t) => t.stop());
+    onShot(new File([blob], "camera.jpg", { type: "image/jpeg" }));
+  }
+  return (
+    <div class="camerasheet" role="dialog" aria-label="Camera">
+      {error ? (
+        <div class="cameraerror">
+          <p class="error" role="alert">
+            {error}
+          </p>
+          <div class="row">
+            <button class="primary" onClick={onFallback}>
+              Use the camera app
+            </button>
+            <button onClick={close}>Close</button>
+          </div>
+        </div>
+      ) : (
+        <video ref={video} autoplay playsinline muted />
+      )}
+      {!error && (
+        <div class="camerabar">
+          <button onClick={close}>Cancel</button>
+          <button
+            class="shutter"
+            aria-label="Take photo"
+            disabled={!stream}
+            onClick={shoot}
+          />
+          <button
+            onClick={() =>
+              setFacing(facing === "environment" ? "user" : "environment")
+            }
+          >
+            Flip
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Picker({ onPick }) {
-  const camera = useRef(),
-    gallery = useRef();
+  const cameraApp = useRef(),
+    gallery = useRef(),
+    [camera, setCamera] = useState(false);
+  const inPage = !!navigator.mediaDevices?.getUserMedia && window.isSecureContext;
   const pick = (e) => {
     const f = e.target.files?.[0];
     e.target.value = "";
@@ -34,7 +133,7 @@ function Picker({ onPick }) {
       <button
         type="button"
         class="primary camera"
-        onClick={() => camera.current.click()}
+        onClick={() => (inPage ? setCamera(true) : cameraApp.current.click())}
       >
         Take photo
       </button>
@@ -43,7 +142,7 @@ function Picker({ onPick }) {
         <span class="nocamera">Upload image</span>
       </button>
       <input
-        ref={camera}
+        ref={cameraApp}
         type="file"
         accept="image/*"
         capture="environment"
@@ -57,6 +156,19 @@ function Picker({ onPick }) {
         hidden
         onChange={pick}
       />
+      {camera && (
+        <Camera
+          onShot={(f) => {
+            setCamera(false);
+            onPick(f);
+          }}
+          onFallback={() => {
+            setCamera(false);
+            cameraApp.current.click();
+          }}
+          close={() => setCamera(false)}
+        />
+      )}
     </div>
   );
 }
@@ -74,12 +186,14 @@ function Pending({ file, url, done }) {
   }, [file]);
   async function upload(e) {
     e.preventDefault();
+    // read the field itself: on Android the keyboard may not have committed the last word to state yet
+    const text = new FormData(e.currentTarget).get("caption") ?? caption;
     setBusy(true);
     fail("");
     try {
       const data = new FormData();
-      data.append("file", await shrink(file), file.name || "photo.jpg");
-      data.append("caption", caption);
+      data.append("file", file, file.name || "photo.jpg");
+      data.append("caption", text);
       const rec = await api(url, "POST", data);
       refresh();
       notify("Added " + rec.id);
@@ -96,6 +210,7 @@ function Pending({ file, url, done }) {
       <label>
         What's in this photo? (optional)
         <textarea
+          name="caption"
           rows="3"
           maxLength={2000}
           value={caption}
@@ -209,7 +324,16 @@ function PhotoCard({ photo, url }) {
 
 export function Photos({ p, photos }) {
   const url = "/api/projects/" + p + "/photos",
-    [file, setFile] = useState(null);
+    [file, setFile] = useState(null),
+    [preparing, setPreparing] = useState(false);
+  async function pick(f) {
+    setPreparing(true);
+    try {
+      setFile(await shrink(f)); // shrink first, so preview and upload never hold the full-size photo
+    } finally {
+      setPreparing(false);
+    }
+  }
   return (
     <section class="panel">
       <div class="sectionline">
@@ -220,7 +344,11 @@ export function Photos({ p, photos }) {
         The idea and spec agents see these with their descriptions. Refer to
         one as <strong>IMG-n</strong> in the context or an instruction.
       </p>
-      {file ? (
+      {preparing ? (
+        <p class="muted" role="status">
+          Preparing photo…
+        </p>
+      ) : file ? (
         <Pending
           key={file}
           file={file}
@@ -228,7 +356,7 @@ export function Photos({ p, photos }) {
           done={() => setFile(null)}
         />
       ) : (
-        <Picker onPick={setFile} />
+        <Picker onPick={pick} />
       )}
       {photos.length > 0 && (
         <div class="photogrid">

@@ -46,10 +46,15 @@ Sections:
   the context. Each photo gets a stable label `IMG-n` and an optional description, uploaded **together**, so
   the agents know which description belongs to which photo and I can write "the shelf in IMG-3" in the
   context or an instruction.
-  - On touch devices: **Take photo** (`<input type=file accept=image/* capture=environment>`, opens the
-    rear camera) and **Choose from gallery**; on desktop one **Upload image** button.
-  - After picking: preview + "What's in this photo? (optional)" textarea + Add photo / Cancel. The image is
-    shrunk in the browser (≤2048 px JPEG, EXIF orientation applied, metadata dropped) before upload.
+  - On touch devices: **Take photo** and **Choose from gallery**; on desktop one **Upload image** button.
+  - Take photo opens an **in-page camera** (`getUserMedia`, rear camera, shutter / flip / cancel). Not the
+    system camera app via `<input capture>`: that sends the browser to the background and Android often
+    kills the tab ("not enough memory to complete the previous operation"). If the camera can't be opened
+    (permission denied, no HTTPS) it shows why and offers the camera app as a fallback.
+  - The picked photo is shrunk right away (decoded straight to ~1600 px, EXIF orientation applied,
+    metadata dropped), so the preview and upload never hold a full-size 50 MP image in memory.
+  - Then: preview + "What's in this photo? (optional)" textarea + Add photo / Cancel. The description is
+    read from the field on submit (Android keyboards may not have committed the last word yet).
   - `POST /api/projects/{p}/photos` (multipart: `file`, `caption`) → `{id, file, caption, url, ...}`
   - list newest first as cards: image (tap = full size), `IMG-n` chip, description, Edit
     (`PATCH .../photos/{id} {text}`) and Delete (`DELETE .../photos/{id}`, confirm; labels are not reused).

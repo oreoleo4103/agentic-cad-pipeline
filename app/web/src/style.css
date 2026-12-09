@@ -821,3 +821,43 @@ td input {
     display: inline;
   }
 }
+
+/* in-page camera */
+.camerasheet {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  background: #000;
+}
+.camerasheet video {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  object-fit: contain;
+  background: #000;
+}
+.camerabar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px calc(16px + env(safe-area-inset-bottom));
+}
+.camerabar .shutter {
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  border-radius: 50%;
+  border: 4px solid var(--ink);
+  background: var(--red);
+}
+.camerabar .shutter:disabled {
+  opacity: 0.4;
+}
+.cameraerror {
+  margin: auto;
+  padding: 24px;
+  max-width: 420px;
+}
