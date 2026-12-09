@@ -20,6 +20,7 @@ import {
   JobPanel,
   active,
 } from "./shared";
+import { Photos } from "./photos";
 function Bed({ volume }) {
   // Parallel projection of the configured printer envelope, in millimetres.
   const [x, y, z] = volume,
@@ -355,6 +356,7 @@ export function Project({ p, ideas }) {
             text={project.context}
             url={url + "/context"}
           />
+          <Photos p={p} photos={project.photos || []} />
           <div class="sectionline">
             <h2>Part index</h2>
             <label>

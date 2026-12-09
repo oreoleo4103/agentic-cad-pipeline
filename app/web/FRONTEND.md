@@ -37,11 +37,22 @@ Shows:
 ## 2. Project page
 
 **Purpose:** project context, its parts, and its ideas. Data: `GET /api/projects/{p}`
-(returns `context`, `parts[]`, `ideas[]`).
+(returns `context`, `photos[]`, `parts[]`, `ideas[]`).
 
 Sections:
 - **Context** (Markdown editor, collapsed by default on mobile) → `PUT /api/projects/{p}/context {text}`.
   This file drives idea generation and specs, so the editor should be comfortable on desktop.
+- **Photos** 📱 (`src/photos.jsx`): pictures of the real setup (desk, shelf, cable mess) that become part of
+  the context. Each photo gets a stable label `IMG-n` and an optional description, uploaded **together**, so
+  the agents know which description belongs to which photo and I can write "the shelf in IMG-3" in the
+  context or an instruction.
+  - On touch devices: **Take photo** (`<input type=file accept=image/* capture=environment>`, opens the
+    rear camera) and **Choose from gallery**; on desktop one **Upload image** button.
+  - After picking: preview + "What's in this photo? (optional)" textarea + Add photo / Cancel. The image is
+    shrunk in the browser (≤2048 px JPEG, EXIF orientation applied, metadata dropped) before upload.
+  - `POST /api/projects/{p}/photos` (multipart: `file`, `caption`) → `{id, file, caption, url, ...}`
+  - list newest first as cards: image (tap = full size), `IMG-n` chip, description, Edit
+    (`PATCH .../photos/{id} {text}`) and Delete (`DELETE .../photos/{id}`, confirm; labels are not reused).
 - **Parts** list: title, status chip, filament, iterations, cost, thumbnail
   (`/files/projects/{p}/parts/{part}/out/render_iso.png`, may not exist yet). Click → Part page.
   Filter by status.
