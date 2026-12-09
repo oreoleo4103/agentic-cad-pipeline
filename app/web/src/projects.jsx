@@ -304,7 +304,9 @@ function Ideas({ p, project }) {
                       "/files/projects/" +
                       p +
                       "/ideas/" +
-                      encodeURIComponent(i.image)
+                      encodeURIComponent(i.image) +
+                      "?v=" +
+                      (i.image_rev || 0)
                     }
                   />
                 )}
@@ -363,13 +365,13 @@ function Ideas({ p, project }) {
                   </>
                 )}
                 <div class="row">
-                  {!i.image && (
+                  {(!i.image || i.status === "new") && (
                     <Action
                       run={async () =>
                         track(await api(root + "/" + i.id + "/image", "POST"))
                       }
                     >
-                      Generate image
+                      {i.image ? "Regenerate image" : "Generate image"}
                     </Action>
                   )}
                   {i.source === "manual" && i.status === "new" && (

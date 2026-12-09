@@ -229,6 +229,20 @@ def test_own_idea(svc, fake_llm):
     assert e["summary"] == "Shallow, for pens" and e["title"] == "Monitor riser drawer"
     assert c.get("/api/projects/desk").json()["context"] == context_before
 
+    # edit an idea that has an image, then regenerate: prompt uses the new text, file replaced in place
+    c.patch(f"/api/projects/desk/ideas/{own['id']}", json={"summary": "Matte black, two prongs."})
+    before = c.get(f"/api/projects/desk/ideas").json()[0]
+    prompts = []
+    orig_image = fake_llm.image
+    fake_llm.image = lambda model, prompt, quality=None: (prompts.append(prompt), orig_image(model, prompt))[1]
+    c.post(f"/api/projects/desk/ideas/{own['id']}/image")
+    _wait(svc)
+    after = next(i for i in c.get("/api/projects/desk/ideas").json() if i["id"] == own["id"])
+    assert "Matte black, two prongs." in prompts[-1] and "Like the comb idea" not in prompts[-1]
+    assert after["image"] == before["image"] and after["image_rev"] == before["image_rev"] + 1
+    assert sorted(p.name for p in svc.repo.ideas_dir("desk").glob(own["id"] + ".*")) == \
+        [own["id"] + ".png", own["id"] + ".yaml"]
+
     assert c.post("/api/projects/desk/ideas", json={"title": "  "}).status_code == 400
 
     # greenlight works like for generated ideas; brainstorm knows it's my idea (don't repeat)

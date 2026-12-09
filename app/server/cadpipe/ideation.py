@@ -90,7 +90,7 @@ class Ideation:
                 ext = "jpg" if "jpeg" in img.media_type else img.media_type.split("/")[-1]
                 fname = f"{rec['id']}.{ext}"
                 (self.repo.ideas_dir(p) / fname).write_bytes(img.data)
-                rec["image"] = fname
+                rec["image"], rec["image_rev"] = fname, int(rec.get("image_rev") or 0) + 1
                 self.repo.write_idea(p, rec)
             except Exception as e:  # noqa: BLE001
                 ctx.log(f"Concept image failed for {rec['id']}: {e}")
@@ -103,8 +103,12 @@ class Ideation:
         ctx.step(f"Concept image: {rec['title']}")
         img = self.agents.image(self._image_prompt(rec), ctx=ctx, project=p)
         fname = f"{rec['id']}.{'jpg' if 'jpeg' in img.media_type else img.media_type.split('/')[-1]}"
-        (self.repo.ideas_dir(p) / fname).write_bytes(img.data)
-        rec["image"] = fname
+        d = self.repo.ideas_dir(p)
+        (d / fname).write_bytes(img.data)
+        old = rec.get("image")
+        if old and old != fname:  # regenerated with a different format: drop the old file
+            (d / old).unlink(missing_ok=True)
+        rec["image"], rec["image_rev"] = fname, int(rec.get("image_rev") or 0) + 1  # image_rev: UI cache-buster
         self.repo.write_idea(p, rec)
         return {"image": fname}
 

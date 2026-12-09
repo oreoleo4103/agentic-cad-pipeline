@@ -81,6 +81,9 @@ Sections:
     part; offer "open part" / "start CAD now".
   - **Reject** → `POST .../ideas/{id}/reject`
   - **Generate image** (for cards without one) → `POST .../ideas/{id}/image` → job
+  - **Regenerate image** (`new` cards with an image) → same call; replaces the image. Editing an idea clears
+    its stored image prompt, so the new image follows the edited title/notes. Image URLs carry
+    `?v={image_rev}` so the browser shows the new file.
   - **Edit** (my own ideas while `new`) → `PATCH .../ideas/{id} {title, summary}`
 - **Note an idea** 📱: write down an idea of my own, e.g. one a generated idea sparked. Dialog: title,
   notes (optional, also the concept-image prompt), "Generate a concept image" checkbox →
