@@ -11,6 +11,7 @@
   --muted: #a9aeaa;
   --line: #393e3b;
   --red: #ff6659;
+  --green: #5fd38d;
   --mono: "Space Mono", monospace;
   font:
     16px/1.5 "Space Grotesk",
@@ -860,4 +861,61 @@ td input {
   margin: auto;
   padding: 24px;
   max-width: 420px;
+}
+
+/* icons */
+.icon {
+  width: 1.15em;
+  height: 1.15em;
+  flex: none;
+  vertical-align: -0.2em;
+}
+.icon-check {
+  color: var(--green);
+}
+.icon-cross {
+  color: var(--red);
+}
+button:has(.icon) {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* idea card actions: one row on desktop, wraps on phones */
+.ideaactions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+.inlineform {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+.inlineform input {
+  width: 13rem;
+  min-height: 44px;
+}
+.inlineform button {
+  margin: 0;
+}
+.inlineform .error {
+  flex-basis: 100%;
+  margin: 0;
+  order: 3;
+}
+@media (max-width: 720px) {
+  .inlineform {
+    flex-basis: 100%;
+  }
+  .inlineform input {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
 }

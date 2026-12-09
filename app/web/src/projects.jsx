@@ -19,6 +19,7 @@ import {
   roleValues,
   JobPanel,
   active,
+  Icon,
 } from "./shared";
 import { Photos } from "./photos";
 function Bed({ volume }) {
@@ -337,40 +338,47 @@ function Ideas({ p, project }) {
                     ))}
                   </dl>
                 )}
-                {i.status === "new" && (
-                  <>
-                    <Form
-                      label="Greenlight"
-                      submit={async (v) => {
-                        await api(root + "/" + i.id + "/greenlight", "POST", {
-                          part_name: v.part_name || null,
-                        });
-                        set("greenlit");
-                        refresh();
-                      }}
-                    >
-                      <label>
-                        Part name (optional)
-                        <input name="part_name" />
-                      </label>
-                    </Form>
-                    <Action
-                      run={async () => {
-                        await api(root + "/" + i.id + "/reject", "POST");
-                        refresh();
-                      }}
-                    >
-                      Reject
-                    </Action>
-                  </>
-                )}
-                <div class="row">
+                <div class="ideaactions">
+                  {i.status === "new" && (
+                    <>
+                      <Form
+                        inline
+                        label={
+                          <>
+                            <Icon name="check" /> Greenlight
+                          </>
+                        }
+                        submit={async (v) => {
+                          await api(root + "/" + i.id + "/greenlight", "POST", {
+                            part_name: v.part_name || null,
+                          });
+                          set("greenlit");
+                          refresh();
+                        }}
+                      >
+                        <input
+                          name="part_name"
+                          aria-label="Part name (optional)"
+                          placeholder="Part name (optional)"
+                        />
+                      </Form>
+                      <Action
+                        run={async () => {
+                          await api(root + "/" + i.id + "/reject", "POST");
+                          refresh();
+                        }}
+                      >
+                        <Icon name="cross" /> Reject
+                      </Action>
+                    </>
+                  )}
                   {(!i.image || i.status === "new") && (
                     <Action
                       run={async () =>
                         track(await api(root + "/" + i.id + "/image", "POST"))
                       }
                     >
+                      <Icon name="image" />{" "}
                       {i.image ? "Regenerate image" : "Generate image"}
                     </Action>
                   )}

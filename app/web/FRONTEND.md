@@ -76,7 +76,8 @@ Sections:
   (`/files/projects/{p}/ideas/{image}`), title, summary, score + reason, printed parts, extra parts, filament,
   orientation, structure notes, effort.
 - Filter: new / greenlit / rejected.
-- Card actions:
+- Card actions, in one row on desktop (wraps on phones): part name field + **✓ Greenlight** (green check),
+  **✕ Reject** (red cross), **Generate / Regenerate image** (image icon), **Edit** (own ideas):
   - **Greenlight** (optional part name) → `POST .../ideas/{id}/greenlight {part_name}` → returns the new
     part; offer "open part" / "start CAD now".
   - **Reject** → `POST .../ideas/{id}/reject`

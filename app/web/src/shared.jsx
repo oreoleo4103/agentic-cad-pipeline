@@ -84,11 +84,13 @@ export function Form({
   label,
   disabled = false,
   primary = false,
+  inline = false,
 }) {
   const [busy, set] = useState(false),
     [error, fail] = useState("");
   return (
     <form
+      class={inline ? "inlineform" : undefined}
       onSubmit={async (e) => {
         e.preventDefault();
         if (busy) return;
@@ -167,6 +169,31 @@ export function Filaments({ value = "" }) {
   );
 }
 export const Chip = ({ children }) => <span class="chip">{children}</span>;
+const ICONS = {
+  check: <path d="M4 12.5l5 5L20 6.5" />,
+  cross: <path d="M6 6l12 12M18 6L6 18" />,
+  image: (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+      <circle cx="9" cy="10" r="1.8" />
+      <path d="M4 17.5l5-5 4 4 2.5-2.5 5 4.5" />
+    </>
+  ),
+};
+export const Icon = ({ name }) => (
+  <svg
+    class={"icon icon-" + name}
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+    fill="none"
+    stroke="currentColor"
+    stroke-width={name === "image" ? 1.8 : 2.6}
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  >
+    {ICONS[name]}
+  </svg>
+);
 export function Head({ title, children, back }) {
   return (
     <div class="pagehead">
