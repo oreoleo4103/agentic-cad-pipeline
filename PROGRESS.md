@@ -27,6 +27,8 @@
   - [x] Ideation: brainstorm runs with different angles → filter → concept images → idea cards,
         greenlight (creates part, copies concept image into refs) / reject
   - [x] Print queue: approve → STL into the output folder (+ git commit), unqueue, mark printed (status only)
+  - [x] Project photos: upload (camera / gallery on mobile) with a description bound to a stable
+        `IMG-n` label; Brainstorm and Spec get each image right after its label + description
   - [x] Single-worker job queue with persistence, progress log, cost, cancel
   - [x] Settings API: models per role, OpenRouter model lists filtered per role, spend
   - [x] HTTP API for all of the above, file serving for renders/STL/refs/images
@@ -44,7 +46,7 @@
 ### Server
 - [ ] Install the Futro (follow `app/deploy/SETUP.md`): Linux, Tailscale, uv, repo, service, `tailscale serve`,
   `/srv/print-out` as Nextcloud external storage
-- [ ] Check RAM (target ≥ 8 GB) and render speed in practice
+- [x] RAM: 4 GB is enough (renders are quick model screenshots, not realistic rendering)
 - [ ] OpenRouter account, key in `app/deploy/cadpipe.env`, monthly limit
 
 ### Content

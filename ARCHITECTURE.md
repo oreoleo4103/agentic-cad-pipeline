@@ -33,6 +33,7 @@ agentic-cad-pipeline/
   projects/         # my stuff
     <project>/
       context.md
+      photos/       # photos.yaml (IMG-n label + description per photo) + img-NNN.jpg
       ideas/        # <id>.yaml + concept image per idea
       parts/
         <part>/
@@ -106,6 +107,17 @@ Reviewer and Coder should be different models.
 Parameter edits from the UI re-run step 3 only (no LLM). Every iteration is snapshotted to
 `out/iter-NNN/` (script + renders + report) for the timeline, diffs and rollback; approve commits the
 part's sources to git.
+
+## Project photos
+
+Photos of the real setup are part of the project context. Each upload is one image plus an optional
+description, stored together under a stable label (`IMG-1`, `IMG-2`, …; never reused after a delete), so
+"IMG-3" in `context.md`, a caption or an instruction always means the same photo. Uploads are
+EXIF-rotated, stripped of metadata and downscaled to 1600 px (server side; the browser already shrinks them).
+
+Agents get a text list of all photos (`IMG-n: description`) in the context, and image-capable roles
+(Brainstorm, Spec) also get the newest 8 photos as content, each image directly after its own
+`IMG-n: description` line. The text-only Idea filter sees the descriptions only.
 
 ## Ideation
 
