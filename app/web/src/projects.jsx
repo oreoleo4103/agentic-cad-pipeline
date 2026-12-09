@@ -165,11 +165,79 @@ export function Projects() {
     </>
   );
 }
+// An idea I write down myself, e.g. sparked by a generated one. Stored as an idea card, not in the context.
+function IdeaDialog({ root, from, idea, close, done }) {
+  const { track, refresh, notify } = useApp(),
+    editing = !!idea;
+  return (
+    <Dialog title={editing ? "Edit idea" : "Note an idea"} close={close}>
+      {from && (
+        <p class="muted">
+          Sparked by <strong>{from.title}</strong>
+        </p>
+      )}
+      <Form
+        primary
+        label={editing ? "Save" : "Save idea"}
+        submit={async (v) => {
+          if (editing) {
+            await api(root + "/" + idea.id, "PATCH", {
+              title: v.title,
+              summary: v.summary,
+            });
+            notify("Idea saved");
+          } else {
+            const r = await api(root, "POST", {
+              title: v.title,
+              summary: v.summary,
+              inspired_by: from ? from.id : null,
+              generate_image: v.generate_image === "on",
+            });
+            if (r.job) track(r.job);
+            notify(r.job ? "Idea saved, generating image" : "Idea saved");
+          }
+          refresh();
+          done?.();
+          close();
+        }}
+      >
+        <label>
+          Title
+          <input
+            name="title"
+            required
+            maxLength={200}
+            defaultValue={idea?.title}
+            placeholder="e.g. Cable comb that clips onto the desk leg"
+          />
+        </label>
+        <label>
+          Notes (optional)
+          <textarea
+            name="summary"
+            rows="5"
+            maxLength={4000}
+            defaultValue={idea?.summary}
+            placeholder="What it does, where it goes, what makes it different"
+          />
+          <small>Also used as the prompt for a concept image.</small>
+        </label>
+        {!editing && (
+          <label class="inline">
+            <input type="checkbox" name="generate_image" />
+            Generate a concept image
+          </label>
+        )}
+      </Form>
+    </Dialog>
+  );
+}
 function Ideas({ p, project }) {
   const { rev, track, jobs, refresh } = useApp(),
     root = "/api/projects/" + p + "/ideas",
     state = useData(root, rev),
-    [filter, set] = useState("new");
+    [filter, set] = useState("new"),
+    [dialog, openDialog] = useState(null); // {from?, idea?}
   const latest = jobs.filter((j) => j.project === p && !j.part),
     job = latest.find(active) || latest[0];
   return (
@@ -205,13 +273,25 @@ function Ideas({ p, project }) {
         </Form>
       </section>
       <JobPanel job={job} />
-      <div class="segments">
-        {["new", "greenlit", "rejected"].map((f) => (
-          <button aria-pressed={filter === f} onClick={() => set(f)}>
-            {f}
-          </button>
-        ))}
+      <div class="filterbar">
+        <div class="segments">
+          {["new", "greenlit", "rejected"].map((f) => (
+            <button aria-pressed={filter === f} onClick={() => set(f)}>
+              {f}
+            </button>
+          ))}
+        </div>
+        <button onClick={() => openDialog({})}>＋ Note an idea</button>
       </div>
+      {dialog && (
+        <IdeaDialog
+          root={root}
+          from={dialog.from}
+          idea={dialog.idea}
+          close={() => openDialog(null)}
+          done={() => !dialog.idea && set("new")}
+        />
+      )}
       {!state.data ? (
         <Feedback state={state} />
       ) : (
@@ -237,27 +317,34 @@ function Ideas({ p, project }) {
                 )}
                 <div class="row">
                   <h2>{i.title}</h2>
-                  <Chip>Score {i.score}</Chip>
+                  <Chip>
+                    {i.source === "manual" ? "Your idea" : "Score " + i.score}
+                  </Chip>
                 </div>
-                <p>{i.summary}</p>
-                <p>{i.reason}</p>
-                <dl>
-                  {[
-                    "printed_parts",
-                    "extra_parts",
-                    "filament",
-                    "orientation",
-                    "structure_notes",
-                    "effort",
-                  ].map((k) => (
-                    <>
-                      <dt>{k.replace("_", " ")}</dt>
-                      <dd>
-                        {Array.isArray(i[k]) ? i[k].join(", ") : i[k] || "—"}
-                      </dd>
-                    </>
-                  ))}
-                </dl>
+                {i.inspired_by_title && (
+                  <small>Sparked by {i.inspired_by_title}</small>
+                )}
+                {i.summary && <p>{i.summary}</p>}
+                {i.reason && <p>{i.reason}</p>}
+                {i.source !== "manual" && (
+                  <dl>
+                    {[
+                      "printed_parts",
+                      "extra_parts",
+                      "filament",
+                      "orientation",
+                      "structure_notes",
+                      "effort",
+                    ].map((k) => (
+                      <>
+                        <dt>{k.replace("_", " ")}</dt>
+                        <dd>
+                          {Array.isArray(i[k]) ? i[k].join(", ") : i[k] || "—"}
+                        </dd>
+                      </>
+                    ))}
+                  </dl>
+                )}
                 {i.status === "new" && (
                   <>
                     <Form
@@ -285,15 +372,23 @@ function Ideas({ p, project }) {
                     </Action>
                   </>
                 )}
-                {!i.image && (
-                  <Action
-                    run={async () =>
-                      track(await api(root + "/" + i.id + "/image", "POST"))
-                    }
-                  >
-                    Generate image
-                  </Action>
-                )}
+                <div class="row">
+                  {!i.image && (
+                    <Action
+                      run={async () =>
+                        track(await api(root + "/" + i.id + "/image", "POST"))
+                      }
+                    >
+                      Generate image
+                    </Action>
+                  )}
+                  <button onClick={() => openDialog({ from: i })}>
+                    New idea from this
+                  </button>
+                  {i.source === "manual" && i.status === "new" && (
+                    <button onClick={() => openDialog({ idea: i })}>Edit</button>
+                  )}
+                </div>
                 {i.part && (
                   <div class="row">
                     <a href={partLink(p, i.part)}>Open part</a>

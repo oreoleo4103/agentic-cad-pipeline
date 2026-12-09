@@ -71,7 +71,8 @@ Sections:
 
 - **Generate** button with an optional text field ("extra direction") and an optional per-run model
   override → `POST /api/projects/{p}/ideas/generate {prompt, overrides}` → job.
-- **Idea cards** (`GET /api/projects/{p}/ideas`, sorted by score): concept image if any
+- **Idea cards** (`GET /api/projects/{p}/ideas`: my own ideas first, newest first, then generated ones by
+  score): concept image if any
   (`/files/projects/{p}/ideas/{image}`), title, summary, score + reason, printed parts, extra parts, filament,
   orientation, structure notes, effort.
 - Filter: new / greenlit / rejected.
@@ -80,6 +81,13 @@ Sections:
     part; offer "open part" / "start CAD now".
   - **Reject** → `POST .../ideas/{id}/reject`
   - **Generate image** (for cards without one) → `POST .../ideas/{id}/image` → job
+  - **New idea from this** (any card) → the note dialog below, with "Sparked by <title>"
+  - **Edit** (my own ideas while `new`) → `PATCH .../ideas/{id} {title, summary}`
+- **Note an idea** 📱: write down an idea of my own, e.g. one a generated idea sparked. Dialog: title,
+  notes (optional, also the concept-image prompt), "Generate a concept image" checkbox →
+  `POST /api/projects/{p}/ideas {title, summary, inspired_by, generate_image}` → `{idea, job}` (track the
+  job if any). Stored as an idea card (`source: manual`, chip "Your idea", "Sparked by …"), **not** in the
+  project context; it greenlights / rejects like any other idea.
 
 ## 4. Part page (the main working screen)
 
