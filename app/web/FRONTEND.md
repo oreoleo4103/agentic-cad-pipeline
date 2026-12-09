@@ -77,7 +77,7 @@ Sections:
   orientation, structure notes, effort.
 - Filter: new / greenlit / rejected.
 - Card actions, in one row on desktop (wraps on phones): part name field + **✓ Greenlight** (green check),
-  **✕ Reject** (red cross), **Generate / Regenerate image** (image icon), **Edit** (own ideas):
+  **✕ Reject** (red cross), **Generate / Regenerate image** (image icon), **Edit**:
   - **Greenlight** (optional part name) → `POST .../ideas/{id}/greenlight {part_name}` → returns the new
     part; offer "open part" / "start CAD now".
   - **Reject** → `POST .../ideas/{id}/reject`
@@ -85,7 +85,8 @@ Sections:
   - **Regenerate image** (`new` cards with an image) → same call; replaces the image. Editing an idea clears
     its stored image prompt, so the new image follows the edited title/notes. Image URLs carry
     `?v={image_rev}` so the browser shows the new file.
-  - **Edit** (my own ideas while `new`) → `PATCH .../ideas/{id} {title, summary}`
+  - **Edit** (any idea while `new`, generated or my own) → `PATCH .../ideas/{id} {title, summary}`. Other
+    fields stay; the stored image prompt is dropped so a regenerated image follows the edited text.
 - **Note an idea** 📱: write down an idea of my own, e.g. one a generated idea sparked. Dialog: title,
   notes (optional, also the concept-image prompt), "Generate a concept image" checkbox →
   `POST /api/projects/{p}/ideas {title, summary, generate_image}` → `{idea, job}` (track the job if any).

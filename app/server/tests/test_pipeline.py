@@ -222,6 +222,11 @@ def test_own_idea(svc, fake_llm):
     assert fake_llm.calls[-1] == ("concept_image", "openai/gpt-image-2")
 
     assert gen["id"] != own["id"]
+    # generated ideas are editable too; other fields stay, the stored image prompt is dropped
+    g = c.patch(f"/api/projects/desk/ideas/{gen['id']}",
+                json={"title": "Cable comb, 6 slots", "summary": "For the 6 cables behind the monitor."}).json()
+    assert g["title"] == "Cable comb, 6 slots" and g["summary"] == "For the 6 cables behind the monitor."
+    assert g["score"] == gen["score"] and g["filament"] == gen["filament"] and g["image_prompt"] is None
     # without image; edit text; not part of the context
     plain = c.post("/api/projects/desk/ideas", json={"title": "Monitor riser drawer"}).json()
     assert plain["job"] is None

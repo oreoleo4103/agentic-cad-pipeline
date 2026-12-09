@@ -207,7 +207,7 @@ function IdeaDialog({ root, idea, close, done }) {
           />
         </label>
         <label>
-          Notes (optional)
+          {editing && idea.source !== "manual" ? "Summary" : "Notes (optional)"}
           <textarea
             name="summary"
             rows="5"
@@ -382,7 +382,7 @@ function Ideas({ p, project }) {
                       {i.image ? "Regenerate image" : "Generate image"}
                     </Action>
                   )}
-                  {i.source === "manual" && i.status === "new" && (
+                  {i.status === "new" && (
                     <button onClick={() => openDialog({ idea: i })}>Edit</button>
                   )}
                 </div>
