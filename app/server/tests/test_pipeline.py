@@ -257,3 +257,37 @@ def test_own_idea(svc, fake_llm):
     _wait(svc)
     last = fake_llm.user_content["brainstorm"][-1]
     assert "- Cable comb that clips onto the desk leg (greenlit, LK's own idea)" in last
+
+
+def test_referenced_photos_reach_spec_coder_reviewer(svc, fake_llm):
+    c = TestClient(create_app(svc))
+    c.post("/api/projects", json={"name": "desk"})
+    for n in range(1, 11):  # 10 photos: IMG-1 and IMG-2 are outside the newest 8
+        c.post("/api/projects/desk/photos", files={"file": (f"p{n}.jpg", _jpeg(64, 48), "image/jpeg")},
+               data={"caption": f"photo number {n}"})
+    idea = c.post("/api/projects/desk/ideas",
+                  json={"title": "Headphone hook", "summary": "Clamps onto the pole in IMG-1."}).json()["idea"]
+    c.post(f"/api/projects/desk/ideas/{idea['id']}/greenlight", json={"part_name": "hook"})
+    c.post("/api/projects/desk/parts/hook/run", json={})
+    _wait(svc)
+
+    def labels(content):
+        return [x["text"].split(":")[0] for x in content if x["type"] == "text" and x["text"].startswith("IMG-")]
+
+    spec_in = fake_llm.user_content["spec"][0]
+    assert labels(spec_in)[0] == "IMG-1" and len(labels(spec_in)) == 8  # named photo first, then newest 7
+    assert "IMG-2" not in labels(spec_in)
+    assert "IMG-" not in fake_llm.user_content["coder"][0]  # spec names no photo -> nothing extra
+    assert labels(fake_llm.user_content["reviewer"][0]) == []
+
+    # a spec that names IMG-2: the coder gets its description, the reviewer the photo itself
+    spec = c.get("/api/projects/desk/parts/hook").json()["spec"]
+    c.put("/api/projects/desk/parts/hook/spec", json={"text": spec + "\nMounts under the shelf in IMG-2.\n"})
+    c.post("/api/projects/desk/parts/hook/run", json={})
+    _wait(svc)
+    coder_in = fake_llm.user_content["coder"][-1]
+    assert "- IMG-2: photo number 2" in coder_in and "IMG-1:" not in coder_in
+    rev = fake_llm.user_content["reviewer"][-1]
+    assert labels(rev) == ["IMG-2"]
+    i = next(k for k, x in enumerate(rev) if x["type"] == "text" and x["text"].startswith("IMG-2"))
+    assert rev[i + 1]["type"] == "image_url"

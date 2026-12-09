@@ -9,6 +9,7 @@ each photo as a labelled caption immediately followed by the image, plus a text 
 from __future__ import annotations
 
 import io
+import re
 import threading
 from pathlib import Path
 from typing import Any
@@ -23,7 +24,8 @@ MAX_UPLOAD_BYTES = 30 * 1024 * 1024
 MAX_SIDE = 1600          # px, long side after downscaling
 JPEG_QUALITY = 85
 MAX_CAPTION = 2000
-AGENT_IMAGE_LIMIT = 8    # images attached per agent call (newest first); all captions are always listed
+AGENT_IMAGE_LIMIT = 8    # images attached per agent call; all captions are always listed
+LABEL_RE = re.compile(r"\bIMG-(\d+)\b", re.IGNORECASE)
 
 
 class Photos:
@@ -96,19 +98,40 @@ class Photos:
             self._save(project, idx)
 
     # ---------- for agents ----------
-    def context_text(self, project: str) -> str:
-        """Text section listing every photo with its caption (for prompts, incl. text-only models)."""
+    def referenced(self, project: str, *texts: str | None) -> list[str]:
+        """Labels of existing photos mentioned as IMG-n in any of the texts, in label order."""
+        wanted = {int(m) for t in texts if t for m in LABEL_RE.findall(t)}
+        return [r["id"] for r in self._load(project)["photos"] if int(r["id"].split("-")[1]) in wanted]
+
+    def context_text(self, project: str, only: list[str] | None = None) -> str:
+        """Text section listing every photo (or only the given labels) with its caption."""
         photos = self._load(project)["photos"]
+        if only is not None:
+            photos = [r for r in photos if r["id"] in only]
         if not photos:
             return ""
         lines = [f"- {r['id']}: {r['caption'] or '(no description)'}" for r in photos]
-        return ("# Project photos\nPhotos LK uploaded for this project. Each has a label; when LK or the context "
-                "mentions IMG-n, it means that photo.\n" + "\n".join(lines))
+        head = ("# Project photos\nPhotos LK uploaded for this project. Each has a label; when LK or the context "
+                "mentions IMG-n, it means that photo.\n") if only is None else \
+            "# Project photos referenced in the spec\n"
+        return head + "\n".join(lines)
 
-    def content_parts(self, project: str, limit: int = AGENT_IMAGE_LIMIT) -> list[dict[str, Any]]:
-        """Multimodal parts: for each photo (newest `limit`, shown oldest first) a label + caption text part
-        immediately followed by the image, so caption and image stay bound."""
-        photos = self._load(project)["photos"][-limit:] if limit > 0 else []
+    def content_parts(self, project: str, limit: int = AGENT_IMAGE_LIMIT, prefer: list[str] | None = None,
+                      only: list[str] | None = None) -> list[dict[str, Any]]:
+        """Multimodal parts: for each photo a label + caption text part immediately followed by the image, so
+        caption and image stay bound. Photos in `prefer` (e.g. referenced as IMG-n) always go in first; the rest
+        of the `limit` is filled with the newest. `only` restricts to those labels. Output in label order."""
+        photos = self._load(project)["photos"]
+        if only is not None:
+            photos = [r for r in photos if r["id"] in only]
+        prefer = prefer or []
+        chosen = [r for r in photos if r["id"] in prefer][:limit] if limit > 0 else []
+        for r in reversed(photos):
+            if len(chosen) >= limit:
+                break
+            if r not in chosen:
+                chosen.append(r)
+        photos = sorted(chosen, key=lambda r: int(r["id"].split("-")[1]))
         d = self.dir(project) if photos else None
         out: list[dict[str, Any]] = []
         for r in photos:

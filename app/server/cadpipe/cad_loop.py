@@ -133,7 +133,10 @@ class CadLoop:
             f"# Reference files\n{', '.join(self.repo.list_refs(p, part)) or '(none)'}"
         )
         content: list[dict[str, Any]] = [{"type": "text", "text": text}]
-        project_photos = self.photos.content_parts(p)
+        # photos named as IMG-n anywhere relevant always go in; the rest of the budget is the newest ones
+        named = self.photos.referenced(p, self.repo.read_context(p), json.dumps(idea) if idea else "",
+                                       instruction, self.repo.read_spec(p, part), meta.get("title"))
+        project_photos = self.photos.content_parts(p, prefer=named)
         if project_photos:
             content += [{"type": "text", "text": "# Project photos (each label + description, then the photo)"}]
             content += project_photos
@@ -163,9 +166,12 @@ class CadLoop:
 
     def _coder_input(self, p, part, spec, instruction, feedback) -> str:
         current = self.repo.read_script(p, part)
+        named = self.photos.referenced(p, spec, instruction)
+        photos = self.photos.context_text(p, only=named) if named else ""
         return (
             f"# SPEC.md\n{spec}\n\n"
-            f"# Printer\n{json.dumps(self.repo.printer())}\n\n"
+            + (f"{photos}\n(You can't see these photos; the descriptions say what they show.)\n\n" if photos else "")
+            + f"# Printer\n{json.dumps(self.repo.printer())}\n\n"
             f"# Current part.py\n" + (f"```python\n{current}\n```" if current else "(none yet, write it from scratch)") + "\n\n"
             f"# Change request from LK\n{instruction or '(none)'}\n\n"
             f"# Feedback from the last run\n{feedback or '(none)'}\n\n"
@@ -183,6 +189,12 @@ class CadLoop:
         )
         content: list[dict[str, Any]] = [{"type": "text", "text": text}]
         content += [image_part(out / r) for r in report.get("renders", []) if (out / r).exists()]
+        named = self.photos.referenced(p, spec, instruction)
+        if named:
+            content.append({"type": "text", "text": (
+                "# Project photos referenced in the spec\nThe real environment, for fit and look only: don't take "
+                "measurements from them. Each label + description comes right before its photo.")})
+            content += self.photos.content_parts(p, limit=4, prefer=named, only=named)
         return content
 
     # ---------- helpers ----------

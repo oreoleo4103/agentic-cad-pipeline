@@ -116,8 +116,13 @@ description, stored together under a stable label (`IMG-1`, `IMG-2`, …; never 
 EXIF-rotated, stripped of metadata and downscaled to 1600 px (server side; the browser already shrinks them).
 
 Agents get a text list of all photos (`IMG-n: description`) in the context, and image-capable roles
-(Brainstorm, Spec) also get the newest 8 photos as content, each image directly after its own
-`IMG-n: description` line. The text-only Idea filter sees the descriptions only.
+(Brainstorm, Spec) also get up to 8 photos as content, each image directly after its own
+`IMG-n: description` line. Photos named as IMG-n (in the context, the idea, the instruction or the spec)
+always go in first; the rest of the 8 are the newest. The text-only Idea filter sees the descriptions only.
+
+In the CAD loop the spec is the hand-over: the Spec writer names the photos that matter ("clamps onto the
+pole in IMG-1"). The Coder (text-only) then gets the descriptions of the photos the spec names, and the
+Reviewer gets those photos (max 4) to judge fit and look, never to measure.
 
 ## Ideation
 

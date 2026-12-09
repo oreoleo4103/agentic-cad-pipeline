@@ -7,7 +7,10 @@ dimensions, photos, concept images).
 
 Project photos are labelled `IMG-n`, each with LK's description right before the image; "IMG-n" in the
 context or an instruction means that photo. Photos show the real environment and fit, but you can't measure
-from them: take sizes only from written numbers, otherwise mark them `ASSUMED`.
+from them: take sizes only from written numbers, otherwise mark them `ASSUMED`. When a photo matters for
+the part (where it mounts, what it must clear, how it should look next to something), name it by its label
+in the spec, e.g. "clamps onto the monitor-arm pole shown in IMG-1". The Coder gets the descriptions of the
+photos you name and the Reviewer sees them, so this is how the environment reaches them.
 
 Rules
 - Dimensions written on a sketch or in the context are HARD. Copy them exactly, with their source.
