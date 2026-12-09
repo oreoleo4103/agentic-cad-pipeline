@@ -108,7 +108,7 @@ class Ideation:
         self.repo.write_idea(p, rec)
         return {"image": fname}
 
-    def note(self, project: str, title: str, summary: str = "", inspired_by: str | None = None) -> dict[str, Any]:
+    def note(self, project: str, title: str, summary: str = "") -> dict[str, Any]:
         """An idea LK writes down himself (e.g. sparked by a generated one). Not part of the context."""
         self.repo.get_project(project)
         title = (title or "").strip()
@@ -116,11 +116,8 @@ class Ideation:
             raise Invalid("give the idea a title")
         if len(title) > 200 or len(summary or "") > 4000:
             raise Invalid("idea text too long")
-        source = self.repo.read_idea(project, inspired_by) if inspired_by else None
         rec = {"id": f"{slugify(title)[:40]}-{uuid.uuid4().hex[:4]}", "status": "new", "created": now(),
                "source": "manual", "title": title, "summary": (summary or "").strip(),
-               "inspired_by": inspired_by if source else None,
-               "inspired_by_title": source.get("title") if source else None,
                "printed_parts": [], "extra_parts": [], "filament": None, "orientation": None,
                "structure_notes": None, "effort": None, "score": None, "reason": None,
                "image_prompt": None, "image": None}

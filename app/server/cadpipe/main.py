@@ -63,7 +63,6 @@ class IdeasRun(BaseModel):
 class NewIdea(BaseModel):
     title: str
     summary: str = ""
-    inspired_by: str | None = None
     generate_image: bool = False
 
 
@@ -152,7 +151,7 @@ def create_app(services: Services | None = None) -> FastAPI:
 
     @app.post("/api/projects/{project}/ideas")
     def note_idea(project: str, body: NewIdea):
-        rec = svc.ideation.note(project, body.title, body.summary, body.inspired_by)
+        rec = svc.ideation.note(project, body.title, body.summary)
         job = asdict(jobs.submit("idea_image", project, None, idea_id=rec["id"])) if body.generate_image else None
         return {"idea": rec, "job": job}
 

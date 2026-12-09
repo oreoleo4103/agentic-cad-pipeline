@@ -166,16 +166,11 @@ export function Projects() {
   );
 }
 // An idea I write down myself, e.g. sparked by a generated one. Stored as an idea card, not in the context.
-function IdeaDialog({ root, from, idea, close, done }) {
+function IdeaDialog({ root, idea, close, done }) {
   const { track, refresh, notify } = useApp(),
     editing = !!idea;
   return (
     <Dialog title={editing ? "Edit idea" : "Note an idea"} close={close}>
-      {from && (
-        <p class="muted">
-          Sparked by <strong>{from.title}</strong>
-        </p>
-      )}
       <Form
         primary
         label={editing ? "Save" : "Save idea"}
@@ -190,7 +185,6 @@ function IdeaDialog({ root, from, idea, close, done }) {
             const r = await api(root, "POST", {
               title: v.title,
               summary: v.summary,
-              inspired_by: from ? from.id : null,
               generate_image: v.generate_image === "on",
             });
             if (r.job) track(r.job);
@@ -237,7 +231,7 @@ function Ideas({ p, project }) {
     root = "/api/projects/" + p + "/ideas",
     state = useData(root, rev),
     [filter, set] = useState("new"),
-    [dialog, openDialog] = useState(null); // {from?, idea?}
+    [dialog, openDialog] = useState(null); // {idea?}
   const latest = jobs.filter((j) => j.project === p && !j.part),
     job = latest.find(active) || latest[0];
   return (
@@ -286,7 +280,6 @@ function Ideas({ p, project }) {
       {dialog && (
         <IdeaDialog
           root={root}
-          from={dialog.from}
           idea={dialog.idea}
           close={() => openDialog(null)}
           done={() => !dialog.idea && set("new")}
@@ -321,9 +314,6 @@ function Ideas({ p, project }) {
                     {i.source === "manual" ? "Your idea" : "Score " + i.score}
                   </Chip>
                 </div>
-                {i.inspired_by_title && (
-                  <small>Sparked by {i.inspired_by_title}</small>
-                )}
                 {i.summary && <p>{i.summary}</p>}
                 {i.reason && <p>{i.reason}</p>}
                 {i.source !== "manual" && (
@@ -382,9 +372,6 @@ function Ideas({ p, project }) {
                       Generate image
                     </Action>
                   )}
-                  <button onClick={() => openDialog({ from: i })}>
-                    New idea from this
-                  </button>
                   {i.source === "manual" && i.status === "new" && (
                     <button onClick={() => openDialog({ idea: i })}>Edit</button>
                   )}

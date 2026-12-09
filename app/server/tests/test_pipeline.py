@@ -201,7 +201,7 @@ def _png() -> bytes:
     return buf.getvalue()
 
 
-def test_own_idea_sparked_by_generated(svc, fake_llm):
+def test_own_idea(svc, fake_llm):
     c = TestClient(create_app(svc))
     c.post("/api/projects", json={"name": "desk"})
     context_before = c.get("/api/projects/desk").json()["context"]
@@ -211,26 +211,25 @@ def test_own_idea_sparked_by_generated(svc, fake_llm):
 
     r = c.post("/api/projects/desk/ideas", json={
         "title": "Cable comb that clips onto the desk leg", "summary": "Like the comb idea, but on the leg.",
-        "inspired_by": gen["id"], "generate_image": True})
+        "generate_image": True})
     assert r.status_code == 200, r.text
     own, job = r.json()["idea"], r.json()["job"]
     assert own["source"] == "manual" and own["status"] == "new" and own["score"] is None
-    assert own["inspired_by"] == gen["id"] and own["inspired_by_title"] == gen["title"]
     assert job["kind"] == "idea_image"
     _wait(svc)
     ideas = c.get("/api/projects/desk/ideas").json()
     assert ideas[0]["id"] == own["id"] and ideas[0]["image"]  # own ideas listed first, image generated
     assert fake_llm.calls[-1] == ("concept_image", "openai/gpt-image-2")
 
-    # without image, without a source; edit text; not part of the context
+    assert gen["id"] != own["id"]
+    # without image; edit text; not part of the context
     plain = c.post("/api/projects/desk/ideas", json={"title": "Monitor riser drawer"}).json()
-    assert plain["job"] is None and plain["idea"]["inspired_by"] is None
+    assert plain["job"] is None
     e = c.patch(f"/api/projects/desk/ideas/{plain['idea']['id']}", json={"summary": "Shallow, for pens"}).json()
     assert e["summary"] == "Shallow, for pens" and e["title"] == "Monitor riser drawer"
     assert c.get("/api/projects/desk").json()["context"] == context_before
 
     assert c.post("/api/projects/desk/ideas", json={"title": "  "}).status_code == 400
-    assert c.post("/api/projects/desk/ideas", json={"title": "x", "inspired_by": "nope-1234"}).status_code == 404
 
     # greenlight works like for generated ideas; brainstorm knows it's my idea (don't repeat)
     part = c.post(f"/api/projects/desk/ideas/{own['id']}/greenlight", json={}).json()

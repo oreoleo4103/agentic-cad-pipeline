@@ -25,8 +25,8 @@
         failed reviews, per-iteration snapshots, cost tracking
   - [x] Rebuild (parameter edit) and rollback jobs
   - [x] Ideation: brainstorm runs with different angles → filter → concept images → idea cards,
-        greenlight (creates part, copies concept image into refs) / reject; own ideas noted by hand
-        (optionally sparked by a generated one), with an optional single concept image
+        greenlight (creates part, copies concept image into refs) / reject; own ideas noted by hand,
+        with an optional single concept image
   - [x] Print queue: approve → STL into the output folder (+ git commit), unqueue, mark printed (status only)
   - [x] Project photos: upload (camera / gallery on mobile) with a description bound to a stable
         `IMG-n` label; Brainstorm and Spec get each image right after its label + description
