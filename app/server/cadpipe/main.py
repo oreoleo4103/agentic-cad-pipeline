@@ -7,7 +7,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any
 
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -108,11 +108,29 @@ def create_app(services: Services | None = None) -> FastAPI:
 
     @app.get("/api/projects/{project}")
     def get_project(project: str):
-        return repo.get_project(project)
+        return {**repo.get_project(project), "photos": svc.photos.list(project)}
 
     @app.put("/api/projects/{project}/context")
     def put_context(project: str, body: TextBody):
         repo.write_context(project, body.text)
+        return {"ok": True}
+
+    # ---------- project photos (image + caption, labelled IMG-n) ----------
+    @app.get("/api/projects/{project}/photos")
+    def list_photos(project: str):
+        return svc.photos.list(project)
+
+    @app.post("/api/projects/{project}/photos")
+    async def add_photo(project: str, file: UploadFile = File(...), caption: str = Form("")):
+        return svc.photos.add(project, file.filename or "photo", await file.read(), caption)
+
+    @app.patch("/api/projects/{project}/photos/{photo_id}")
+    def update_photo(project: str, photo_id: str, body: TextBody):
+        return svc.photos.update(project, photo_id, body.text)
+
+    @app.delete("/api/projects/{project}/photos/{photo_id}")
+    def delete_photo(project: str, photo_id: str):
+        svc.photos.delete(project, photo_id)
         return {"ok": True}
 
     # ---------- ideas ----------
@@ -214,7 +232,7 @@ def create_app(services: Services | None = None) -> FastAPI:
             try:
                 sha = gitops.commit(svc.settings.root,
                                     [d / "part.yaml", d / "SPEC.md", d / "part.py", d / "history.jsonl", d / "refs",
-                                     repo.project_dir(project) / "context.md"],
+                                     repo.project_dir(project) / "context.md", svc.photos.dir(project)],
                                     f"{project}/{part}: approve iteration {repo.read_meta(project, part).get('iterations')}")
             except Exception as e:  # noqa: BLE001
                 res["git_error"] = str(e)

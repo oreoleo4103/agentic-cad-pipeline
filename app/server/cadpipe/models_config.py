@@ -10,7 +10,7 @@ import yaml
 
 # Role definitions: what each role needs from a model, and which settings it has.
 ROLES: dict[str, dict[str, Any]] = {
-    "brainstorm": {"label": "Brainstorm", "input": ["text"], "output": "text",
+    "brainstorm": {"label": "Brainstorm", "input": ["text", "image"], "output": "text",  # sees project photos
                    "settings": {"temperature": 1.1, "runs": 3, "ideas_per_run": 6}},
     "idea_filter": {"label": "Idea filter", "input": ["text"], "output": "text",
                     "settings": {"keep": 8}},

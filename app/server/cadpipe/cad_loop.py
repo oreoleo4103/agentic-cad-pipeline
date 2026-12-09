@@ -13,6 +13,7 @@ from .config import Settings
 from .jobs import JobContext
 from .openrouter import extract_code, extract_json, image_part
 from .params import set_params
+from .photos import Photos
 from .repo import Repo, now
 from .runner import run_part
 
@@ -20,8 +21,8 @@ TEMPLATE_MARKER = "<!-- template -->"
 
 
 class CadLoop:
-    def __init__(self, settings: Settings, repo: Repo, agents: Agents):
-        self.s, self.repo, self.agents = settings, repo, agents
+    def __init__(self, settings: Settings, repo: Repo, agents: Agents, photos: Photos):
+        self.s, self.repo, self.agents, self.photos = settings, repo, agents, photos
 
     # ---------- job handlers ----------
     def run_job(self, ctx: JobContext) -> dict[str, Any]:
@@ -121,7 +122,8 @@ class CadLoop:
                 idea = None
         text = (
             f"# Project context\n{self.repo.read_context(p)}\n\n"
-            f"# Part\nname: {part}\ntitle: {meta.get('title')}\n"
+            + (f"{photos}\n\n" if (photos := self.photos.context_text(p)) else "")
+            + f"# Part\nname: {part}\ntitle: {meta.get('title')}\n"
             f"filament: {meta.get('filament')}\norientation: {meta.get('orientation')}\ncopies: {meta.get('copies')}\n\n"
             f"# Idea\n{json.dumps(idea, indent=1) if idea else '(none)'}\n\n"
             f"# Current SPEC.md (draft, may be a template)\n{self.repo.read_spec(p, part)}\n\n"
@@ -131,7 +133,14 @@ class CadLoop:
             f"# Reference files\n{', '.join(self.repo.list_refs(p, part)) or '(none)'}"
         )
         content: list[dict[str, Any]] = [{"type": "text", "text": text}]
-        content += [image_part(f) for f in self.repo.ref_images(p, part)[:6]]
+        project_photos = self.photos.content_parts(p)
+        if project_photos:
+            content += [{"type": "text", "text": "# Project photos (each label + description, then the photo)"}]
+            content += project_photos
+        refs = self.repo.ref_images(p, part)[:6]
+        if refs:
+            content += [{"type": "text", "text": "# Part reference images: " + ", ".join(f.name for f in refs)}]
+            content += [image_part(f) for f in refs]
         res, _ = self.agents.chat("spec", content, override=override, ctx=ctx, project=p, part=part)
         spec_md = self._strip_fence(res.text)
         meta_json = self._trailing_json(spec_md)

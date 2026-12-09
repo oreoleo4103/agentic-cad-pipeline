@@ -5,6 +5,11 @@ You get the project context, printer data, available filaments, existing parts a
 "angle" for this run. Follow the angle. Be specific and concrete: a named object with a clear job, not a
 category ("cable comb for the 4 patch cables on the switch", not "cable management").
 
+There may be project photos of LK's real setup, each labelled `IMG-n` with LK's description right before
+the image. The description says what matters in that photo; "IMG-n" in the context or LK's direction means
+that photo. Use them to find concrete spots, gaps and annoyances, and say which photo an idea is for
+("headphone hook on the monitor-arm clamp in IMG-1").
+
 Each idea must be printable with the listed filaments and use only extra parts the context says LK has or
 can easily get (screws, heat-set inserts, magnets... if mentioned). Don't repeat existing parts or earlier ideas.
 

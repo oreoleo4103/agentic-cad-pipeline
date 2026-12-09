@@ -3,6 +3,7 @@
 The files are the source of truth. Layout:
 
     projects/<project>/context.md
+    projects/<project>/photos/ (photos.yaml + img-NNN.jpg, see photos.py)
     projects/<project>/ideas/<idea-id>.yaml (+ <idea-id>.png concept image)
     projects/<project>/parts/<part>/
         part.yaml      status + metadata (tracked)

@@ -115,3 +115,87 @@ def test_guards(svc):
     assert c.get("/files/app/agents/models.yaml").status_code == 400
     r = c.put("/api/settings/models", json={"roles": {"coder": {"model": "a/b"}}})
     assert r.status_code == 200 and r.json()["roles"]["coder"]["model"] == "a/b"
+
+
+def _jpeg(w=3000, h=2000, color=(200, 80, 40), exif_orientation=None) -> bytes:
+    import io
+
+    from PIL import Image
+
+    im = Image.new("RGB", (w, h), color)
+    buf = io.BytesIO()
+    if exif_orientation:
+        exif = Image.Exif()
+        exif[0x0112] = exif_orientation  # Orientation tag
+        im.save(buf, "JPEG", exif=exif.tobytes())
+    else:
+        im.save(buf, "JPEG")
+    return buf.getvalue()
+
+
+def test_project_photos_bound_to_captions(svc, fake_llm):
+    import io
+
+    from PIL import Image
+
+    c = TestClient(create_app(svc))
+    c.post("/api/projects", json={"name": "desk"})
+
+    # phone-sized photo shot in portrait (EXIF rotate 90) -> downscaled, upright, EXIF dropped
+    r = c.post("/api/projects/desk/photos", files={"file": ("PXL_001.jpg", _jpeg(exif_orientation=6), "image/jpeg")},
+               data={"caption": "Desk from the left. The monitor arm clamp is where I want a headphone hook."})
+    assert r.status_code == 200, r.text
+    p1 = r.json()
+    assert p1["id"] == "IMG-1" and p1["caption"].startswith("Desk from the left")
+    img = Image.open(io.BytesIO(c.get(p1["url"]).content))
+    assert img.size == (1067, 1600) and not img.getexif()  # rotated to portrait, long side 1600
+
+    p2 = c.post("/api/projects/desk/photos", files={"file": ("cables.png", _png(), "image/png")}).json()
+    assert p2["id"] == "IMG-2" and p2["caption"] == ""  # caption optional
+    assert c.patch("/api/projects/desk/photos/IMG-2", json={"text": "Cable mess under the desk"}).json()["caption"] \
+        == "Cable mess under the desk"
+    p3 = c.post("/api/projects/desk/photos", files={"file": ("x.jpg", _jpeg(40, 30), "image/jpeg")},
+                data={"caption": "delete me"}).json()
+    assert c.delete(f"/api/projects/desk/photos/{p3['id']}").json() == {"ok": True}
+    p4 = c.post("/api/projects/desk/photos", files={"file": ("y.jpg", _jpeg(40, 30), "image/jpeg")},
+                data={"caption": "Shelf above the desk"}).json()
+    assert p4["id"] == "IMG-4"  # labels are never reused
+    proj = c.get("/api/projects/desk").json()
+    assert [p["id"] for p in proj["photos"]] == ["IMG-1", "IMG-2", "IMG-4"]
+
+    bad = c.post("/api/projects/desk/photos", files={"file": ("IMG_1.heic", b"not an image", "image/heic")})
+    assert bad.status_code == 400 and "HEIC" in bad.json()["detail"]
+
+    # brainstorm sees every caption in the text and each image right after its own label
+    c.post("/api/projects/desk/ideas/generate", json={"prompt": "something for IMG-1"})
+    _wait(svc)
+    content = fake_llm.user_content["brainstorm"][0]
+    assert isinstance(content, list)
+    assert "IMG-1: Desk from the left" in content[0]["text"] and "IMG-4: Shelf above the desk" in content[0]["text"]
+    pairs = [(content[i]["text"], content[i + 1]["type"]) for i in range(len(content) - 1)
+             if content[i]["type"] == "text" and content[i]["text"].startswith("IMG-")]
+    assert pairs == [("IMG-1: Desk from the left. The monitor arm clamp is where I want a headphone hook.",
+                      "image_url"),
+                     ("IMG-2: Cable mess under the desk", "image_url"),
+                     ("IMG-4: Shelf above the desk", "image_url")]
+    # text-only filter gets the captions, no images
+    assert isinstance(fake_llm.user_content["idea_filter"][0], str)
+    assert "IMG-2: Cable mess under the desk" in fake_llm.user_content["idea_filter"][0]
+
+    # spec writer gets the labelled photos too
+    c.post("/api/projects/desk/parts", json={"name": "hook"})
+    c.post("/api/projects/desk/parts/hook/run", json={})
+    _wait(svc)
+    spec = fake_llm.user_content["spec"][0]
+    assert "IMG-1: Desk from the left" in spec[0]["text"]
+    assert sum(1 for x in spec if x["type"] == "image_url") == 3
+
+
+def _png() -> bytes:
+    import io
+
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGBA", (800, 600), (0, 0, 0, 0)).save(buf, "PNG")
+    return buf.getvalue()

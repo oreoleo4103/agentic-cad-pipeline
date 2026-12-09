@@ -10,6 +10,7 @@ from .ideation import Ideation
 from .jobs import JobManager
 from .models_config import ModelCatalog, ModelsConfig
 from .openrouter import LLM, OpenRouterClient
+from .photos import Photos
 from .printqueue import PrintQueue
 from .repo import Repo
 from .spend import SpendLog
@@ -25,8 +26,9 @@ class Services:
         self.catalog = ModelCatalog(s.state_dir / "models_cache.json",
                                     lambda: OpenRouterClient(s.openrouter_api_key, s.openrouter_base_url))
         self.agents = Agents(self.llm_factory, self.models, s.prompts_dir, self.spend)
-        self.cad = CadLoop(s, self.repo, self.agents)
-        self.ideation = Ideation(self.repo, self.agents)
+        self.photos = Photos(self.repo)
+        self.cad = CadLoop(s, self.repo, self.agents, self.photos)
+        self.ideation = Ideation(self.repo, self.agents, self.photos)
         self.queue = PrintQueue(s, self.repo)
         self.jobs = JobManager(s.state_dir / "jobs.json", {
             "cad": self.cad.run_job,

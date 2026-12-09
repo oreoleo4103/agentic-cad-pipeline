@@ -49,6 +49,7 @@ class FakeLLM:
         self.coder_scripts = list(coder_scripts or [GOOD_SCRIPT])
         self.reviewer_verdicts = list(reviewer_verdicts or ["pass"])
         self.calls: list[tuple[str, str]] = []
+        self.user_content: dict[str, list] = {}  # role -> user message content of each call
 
     def chat(self, model, messages, *, temperature=None, reasoning_effort=None, json_mode=False):
         system = messages[0]["content"]
@@ -77,6 +78,7 @@ class FakeLLM:
         else:
             raise AssertionError("unknown role prompt")
         self.calls.append((role, model))
+        self.user_content.setdefault(role, []).append(messages[-1]["content"])
         return ChatResult(text=text, cost=0.01, model=model)
 
     def image(self, model, prompt, *, quality=None):

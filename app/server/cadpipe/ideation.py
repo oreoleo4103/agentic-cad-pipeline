@@ -12,6 +12,7 @@ from typing import Any
 from .agents import Agents
 from .jobs import JobContext
 from .openrouter import extract_json
+from .photos import Photos
 from .repo import Repo, now, slugify
 
 # One brainstorm run per angle; `runs` in the settings picks how many of these are used.
@@ -25,8 +26,8 @@ ANGLES = [
 
 
 class Ideation:
-    def __init__(self, repo: Repo, agents: Agents):
-        self.repo, self.agents = repo, agents
+    def __init__(self, repo: Repo, agents: Agents, photos: Photos):
+        self.repo, self.agents, self.photos = repo, agents, photos
 
     def run_job(self, ctx: JobContext) -> dict[str, Any]:
         """Job kind `ideas`. params: prompt? (extra direction), overrides?"""
@@ -35,15 +36,19 @@ class Ideation:
         extra = (ctx.job.params.get("prompt") or "").strip()
         bcfg = self.agents.models.role("brainstorm", overrides.get("brainstorm"))
         base = self._base_context(p)
+        photos = self.photos.content_parts(p)  # labelled caption + image pairs
 
         raw: list[dict[str, Any]] = []
         for i, angle in enumerate(ANGLES[: int(bcfg.get("runs", 3))]):
             ctx.step(f"Brainstorm run {i + 1}: {angle}")
-            res, _ = self.agents.chat(
-                "brainstorm",
-                f"{base}\n\n# Angle for this run\n{angle}\n\n# Extra direction from LK\n{extra or '(none)'}\n\n"
-                f"Give {bcfg.get('ideas_per_run', 6)} ideas as a JSON array.",
-                override=overrides.get("brainstorm"), ctx=ctx, project=p)
+            text = (f"{base}\n\n# Angle for this run\n{angle}\n\n# Extra direction from LK\n{extra or '(none)'}\n\n"
+                    f"Give {bcfg.get('ideas_per_run', 6)} ideas as a JSON array.")
+            content = [{"type": "text", "text": text}]
+            if photos:
+                content += [{"type": "text", "text": "# Project photos (each label + description, then the photo)"}]
+                content += photos
+            res, _ = self.agents.chat("brainstorm", content if photos else text,
+                                      override=overrides.get("brainstorm"), ctx=ctx, project=p)
             try:
                 ideas = extract_json(res.text)
                 raw += ideas if isinstance(ideas, list) else ideas.get("ideas", [])
@@ -130,7 +135,8 @@ class Ideation:
         filaments = "\n".join(f"- {f['name']} {f['notes']}" for f in self.repo.filaments()) or "(none listed)"
         return (
             f"# Project context\n{self.repo.read_context(p)}\n\n"
-            f"# Printer\n{json.dumps(self.repo.printer())}\n\n"
+            + (f"{photos}\n\n" if (photos := self.photos.context_text(p)) else "")
+            + f"# Printer\n{json.dumps(self.repo.printer())}\n\n"
             f"# Available filaments (one filament per printed part; multi-colour = multi-part)\n{filaments}\n\n"
             f"# Existing parts\n" + ("\n".join(existing) or "(none)") + "\n\n"
             f"# Earlier ideas (don't repeat)\n" + ("\n".join(old) or "(none)")

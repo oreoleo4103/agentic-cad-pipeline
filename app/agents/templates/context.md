@@ -21,4 +21,5 @@
 <!-- e.g. 90°/45° geometry, straight lines with rounded corners, surface texture on visible faces -->
 
 ## Photos and refs
-<!-- Mention files you put into a part's refs/ folder. -->
+<!-- Add photos of your setup in the Photos section below this editor; each gets a label like IMG-3.
+     Refer to them here ("the shelf in IMG-3"). Part-specific files go into a part's refs/ folder. -->
