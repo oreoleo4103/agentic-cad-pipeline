@@ -8,6 +8,7 @@ models:
   magistral-medium: [2.0, 5.0]
   magistral-small: [0.5, 1.5]
   devstral-medium: [0.4, 2.0]
+  mistral-code: [0.3, 0.9]
   devstral-small: [0.1, 0.3]
   devstral: [0.4, 2.0]
   codestral: [0.3, 0.9]

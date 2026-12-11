@@ -35,6 +35,6 @@ mistral:
   spec:
     model: mistral-large-latest
   coder:
-    model: devstral-medium-latest
+    model: mistral-large-latest
   reviewer:
     model: mistral-medium-latest

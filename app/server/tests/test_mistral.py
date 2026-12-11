@@ -132,3 +132,29 @@ def test_mistral_image(prices, inline):
         assert convs[-1]["agent_id"] == "ag_1"
         c.image("mistral-medium-latest", "again")  # agent reused, no inline attempt
         assert sum(1 for m, p, _ in api.requests if p == "/v1/agents" and m == "POST") == 1
+
+
+def test_mistral_image_as_signed_url(prices, monkeypatch):
+    """What the API returned live: the URL in the tool result (and as markdown in the reply), no tool_file."""
+    url = "https://example.blob.core.windows.net/images/x/image.jpg?se=2026&sig=abc"
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        assert req.url.path == "/v1/conversations"
+        return httpx.Response(200, json={"outputs": [
+            {"type": "tool.execution", "name": "image_generation", "info": {"result": json.dumps({"url": url})}},
+            {"type": "message.output", "content": f"Here it is:\n\n![Comb]({url})"}],
+            "usage": {"prompt_tokens": 180, "completion_tokens": 341, "connector_tokens": 290,
+                      "connectors": {"image_generation": 1}}})
+
+    fetched = []
+
+    def fake_get(u, **kw):
+        fetched.append((u, kw))
+        return httpx.Response(200, content=b"jpegbytes", headers={"content-type": "image/jpeg"})
+
+    monkeypatch.setattr("cadpipe.mistral.httpx.get", fake_get)
+    c = MistralClient(MISTRAL_KEY, prices, transport=httpx.MockTransport(handler))
+    img = c.image("mistral-medium-latest", "a comb")
+    assert img.data == b"jpegbytes" and img.media_type == "image/jpeg"
+    assert fetched[0][0] == url and "headers" not in fetched[0][1]  # the API key isn't sent to the storage host
+    assert img.cost > prices.image

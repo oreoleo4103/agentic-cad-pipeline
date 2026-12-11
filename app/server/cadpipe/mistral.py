@@ -5,15 +5,19 @@ API notes (checked against docs.mistral.ai, Dec 2026):
   `usage` has token counts only, no cost: the cost is estimated from app/agents/mistral_prices.yaml.
   Reasoning models may return `content` as a list of chunks (thinking + text); only text chunks are kept.
 - Images: there is no image endpoint. A conversation (POST /v1/conversations) with the built-in
-  `image_generation` tool returns a `tool_file` chunk (file_id) in its `message.output` entry; the picture is then
-  downloaded from GET /v1/files/{file_id}/content. The tool is given inline (model + tools); if the API wants an
-  agent instead, one agent "cadpipe concept images" per model is created once and reused.
+  `image_generation` tool makes the picture. Seen live (Dec 2026): the `tool.execution` entry has
+  `info.result` = '{"url": "https://...blob.core.windows.net/...jpg?<signature>"}' and the reply text repeats it as
+  a markdown image; that pre-signed URL is downloaded without the API key. The docs describe a `tool_file` chunk
+  (file_id) instead, downloaded from GET /v1/files/{file_id}/content: handled too. The tool is given inline
+  (model + tools); if the API wants an agent instead, one agent "cadpipe concept images" per model is created
+  once and reused.
 - Models: GET /v1/models -> data[] with id, capabilities {completion_chat, vision, function_calling, ...},
   max_context_length. No prices, and no usage/billing endpoint for a normal key.
 """
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -122,25 +126,43 @@ class MistralClient:
         if data is None:
             data = self._json("POST", "/conversations",
                               {"agent_id": self._agent(model), "inputs": prompt, "store": False})
-        files = [c for out in data.get("outputs") or [] if isinstance(out.get("content"), list)
-                 for c in out["content"] if c.get("type") == "tool_file"]
-        if not files:
-            said = " ".join(_text(out.get("content")) for out in data.get("outputs") or [])
-            raise LLMError(f"Mistral returned no image: {said[:300] or json.dumps(data)[:300]}")
-        f = files[0]
-        r = self.http.get(f"{self.base_url}/files/{f['file_id']}/content",
-                          headers={"Accept": "application/octet-stream"})
-        if r.status_code >= 400:
-            raise LLMError(f"image download failed: HTTP {r.status_code}: {r.text[:300]}")
-        try:  # tidy up: the picture is stored in the project, not on Mistral
-            self.http.delete(f"{self.base_url}/files/{f['file_id']}")
-        except httpx.HTTPError:
-            pass
+        content, media_type = self._fetch_image(data.get("outputs") or [])
         usage = data.get("usage") or {}
         n = (usage.get("connectors") or {}).get("image_generation", 1)
-        ftype = (f.get("file_type") or "png").lower().replace("jpg", "jpeg")
-        return ImageResult(data=r.content, media_type=f"image/{ftype}",
+        return ImageResult(data=content, media_type=media_type,
                            cost=self.prices.cost(model, usage) + n * self.prices.image)
+
+    def _fetch_image(self, outputs: list[dict[str, Any]]) -> tuple[bytes, str]:
+        # 1) a file on Mistral (documented shape)
+        for out in outputs:
+            for c in out.get("content") if isinstance(out.get("content"), list) else []:
+                if c.get("type") == "tool_file":
+                    r = self.http.get(f"{self.base_url}/files/{c['file_id']}/content",
+                                      headers={"Accept": "application/octet-stream"})
+                    if r.status_code >= 400:
+                        raise LLMError(f"image download failed: HTTP {r.status_code}: {r.text[:300]}")
+                    try:  # tidy up: the picture is stored in the project, not on Mistral
+                        self.http.delete(f"{self.base_url}/files/{c['file_id']}")
+                    except httpx.HTTPError:
+                        pass
+                    ftype = (c.get("file_type") or "png").lower().replace("jpg", "jpeg")
+                    return r.content, f"image/{ftype}"
+        # 2) a pre-signed URL in the tool result, or the markdown image in the reply
+        urls = []
+        for out in outputs:
+            if out.get("type") == "tool.execution":
+                try:
+                    urls.append(json.loads((out.get("info") or {}).get("result") or "{}").get("url"))
+                except (ValueError, AttributeError):
+                    pass
+        said = " ".join(_text(out.get("content")) for out in outputs)
+        urls += re.findall(r"!\[[^\]]*\]\((https://[^)\s]+)\)", said)
+        for url in [u for u in urls if isinstance(u, str) and u.startswith("https://")]:
+            r = httpx.get(url, timeout=120, follow_redirects=True)  # no Authorization: the URL is signed
+            if r.status_code < 400 and r.headers.get("content-type", "").startswith("image/"):
+                return r.content, r.headers["content-type"].split(";")[0]
+        said = re.sub(r"[?][^)\s]*", "", said)  # drop URL signatures from the error
+        raise LLMError(f"Mistral returned no image: {said[:300] or 'empty reply'}")
 
     def _agent(self, model: str) -> str:
         """Id of the reusable image agent for this model; created once on the account."""
