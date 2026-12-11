@@ -325,7 +325,10 @@ def test_own_idea(svc, fake_llm):
     c.post(f"/api/projects/desk/ideas/{own['id']}/image")
     _wait(svc)
     after = next(i for i in c.get("/api/projects/desk/ideas").json() if i["id"] == own["id"])
-    assert "Matte black, two prongs." in prompts[-1] and "Like the comb idea" not in prompts[-1]
+    # the edit dropped the old brief, so a new one was written from the new text and went to the image model
+    brief_in = fake_llm.user_content["image_brief"][-1][0]["text"]
+    assert "Matte black, two prongs." in brief_in and "Like the comb idea" not in brief_in
+    assert prompts[-1] == after["image_brief"] and after["image_brief"].startswith("A light grey")
     assert after["image"] == before["image"] and after["image_rev"] == before["image_rev"] + 1
     assert sorted(p.name for p in svc.repo.ideas_dir("desk").glob(own["id"] + ".*")) == \
         [own["id"] + ".png", own["id"] + ".yaml"]
@@ -373,3 +376,57 @@ def test_referenced_photos_reach_spec_coder_reviewer(svc, fake_llm):
     assert labels(rev) == ["IMG-2"]
     i = next(k for k, x in enumerate(rev) if x["type"] == "text" and x["text"].startswith("IMG-2"))
     assert rev[i + 1]["type"] == "image_url"
+
+
+def test_image_brief_between_idea_and_image(svc, fake_llm):
+    """A light call turns the idea + its filament + the photos it names into the image prompt; stored, editable,
+    reused on regenerate, rewritten on request, and the image still comes when the brief fails."""
+    c = TestClient(create_app(svc))
+    c.post("/api/projects", json={"name": "desk"})
+    c.post("/api/projects/desk/photos", files={"file": ("a.jpg", _jpeg(40, 30), "image/jpeg")},
+           data={"caption": "Black monitor-arm pole"})
+    c.post("/api/projects/desk/photos", files={"file": ("b.jpg", _jpeg(40, 30), "image/jpeg")},
+           data={"caption": "Unrelated shelf"})
+    own = c.post("/api/projects/desk/ideas", json={
+        "title": "Headphone hook", "summary": "Clamps onto the pole in IMG-1.", "generate_image": True}).json()["idea"]
+    _wait(svc)
+    rec = next(i for i in c.get("/api/projects/desk/ideas").json() if i["id"] == own["id"])
+    content = fake_llm.user_content["image_brief"][-1]
+    text = content[0]["text"]
+    assert "Clamps onto the pole in IMG-1." in text and "PLA-white" in text  # idea + filament list
+    images = [x for x in content if x.get("type") == "image_url"]
+    labels = " ".join(x["text"] for x in content if x.get("type") == "text")
+    assert len(images) == 1 and "Black monitor-arm pole" in labels and "Unrelated shelf" not in labels.split("# Photos")[-1]
+    assert rec["image_brief"] and fake_llm.image_prompts[-1] == rec["image_brief"]
+
+    # regenerate reuses the stored brief: no second brief call
+    n = len(fake_llm.user_content["image_brief"])
+    c.post(f"/api/projects/desk/ideas/{own['id']}/image")
+    _wait(svc)
+    assert len(fake_llm.user_content["image_brief"]) == n and fake_llm.image_prompts[-1] == rec["image_brief"]
+
+    # LK edits the brief by hand -> used as is
+    c.patch(f"/api/projects/desk/ideas/{own['id']}", json={"image_brief": "A red hook on a black pole."})
+    c.post(f"/api/projects/desk/ideas/{own['id']}/image")
+    _wait(svc)
+    assert fake_llm.image_prompts[-1] == "A red hook on a black pole." and len(fake_llm.user_content["image_brief"]) == n
+
+    # rebrief -> a fresh brief replaces the hand-written one
+    c.post(f"/api/projects/desk/ideas/{own['id']}/image", json={"rebrief": True})
+    _wait(svc)
+    assert len(fake_llm.user_content["image_brief"]) == n + 1
+    assert fake_llm.image_prompts[-1].startswith("A light grey")
+
+    # a failing brief call doesn't block the image: it keeps the last brief, or without one uses the idea text
+    c.patch(f"/api/projects/desk/ideas/{own['id']}", json={"image_brief": ""})
+    assert next(i for i in c.get("/api/projects/desk/ideas").json() if i["id"] == own["id"])["image_brief"] is None
+    orig = fake_llm.chat
+
+    def broken(model, messages, **kw):
+        if "You write the image brief" in messages[0]["content"]:
+            raise RuntimeError("model down")
+        return orig(model, messages, **kw)
+    fake_llm.chat = broken
+    c.post(f"/api/projects/desk/ideas/{own['id']}/image")
+    _wait(svc)
+    assert "Headphone hook" in fake_llm.image_prompts[-1]

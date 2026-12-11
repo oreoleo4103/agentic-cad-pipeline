@@ -75,7 +75,9 @@ Sections:
 - **Idea cards** (`GET /api/projects/{p}/ideas`: my own ideas first, newest first, then generated ones by
   score): concept image if any
   (`/files/projects/{p}/ideas/{image}`), title, summary, score + reason, printed parts, extra parts, filament,
-  orientation, structure notes, effort.
+  orientation, structure notes, effort; a collapsed **Image brief** (the prompt the image model got, written
+  by the Image brief stage): editable on `new` cards → `PATCH .../ideas/{id} {image_brief}` (empty = write a
+  new one before the next image).
 - Filter: new / greenlit / rejected.
 - Card actions, in one row on desktop (wraps on phones): part name field + **✓ Greenlight** (green check),
   **✕ Reject** (red cross), **Generate / Regenerate image** (image icon), **Edit**:
@@ -83,13 +85,15 @@ Sections:
     part; offer "open part" / "start CAD now".
   - **Reject** → `POST .../ideas/{id}/reject`
   - **Generate image** (for cards without one) → `POST .../ideas/{id}/image` → job
-  - **Regenerate image** (`new` cards with an image) → same call; replaces the image. Editing an idea clears
-    its stored image prompt, so the new image follows the edited title/notes. Image URLs carry
+  - **Regenerate image** (`new` cards with an image) → same call; replaces the image and reuses the stored
+    brief. Editing an idea clears the brief, so the new image follows the edited title/notes. Image URLs carry
     `?v={image_rev}` so the browser shows the new file.
+  - **New brief + image** (`new` cards with a brief) → `POST .../ideas/{id}/image {rebrief: true}`: writes a
+    fresh brief, then the image.
   - **Edit** (any idea while `new`, generated or my own) → `PATCH .../ideas/{id} {title, summary}`. Other
-    fields stay; the stored image prompt is dropped so a regenerated image follows the edited text.
+    fields stay; the stored image brief is dropped so a regenerated image follows the edited text.
 - **Note an idea** 📱: write down an idea of my own, e.g. one a generated idea sparked. Dialog: title,
-  notes (optional, also the concept-image prompt), "Generate a concept image" checkbox →
+  notes (optional, the image brief is written from them), "Generate a concept image" checkbox →
   `POST /api/projects/{p}/ideas {title, summary, generate_image}` → `{idea, job}` (track the job if any).
   Stored as an idea card (`source: manual`, chip "Your idea"), **not** in the project context; it
   greenlights / rejects like any other idea.

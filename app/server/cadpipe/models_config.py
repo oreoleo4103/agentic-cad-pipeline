@@ -14,6 +14,9 @@ ROLES: dict[str, dict[str, Any]] = {
                    "settings": {"temperature": 1.1, "runs": 3, "ideas_per_run": 6}},
     "idea_filter": {"label": "Idea filter", "input": ["text"], "output": "text",
                     "settings": {"keep": 8}},
+    # turns one idea (+ the photos it names) into a precise prompt for the image model
+    "image_brief": {"label": "Image brief", "input": ["text", "image"], "output": "text",
+                    "settings": {}},
     "concept_image": {"label": "Concept image", "input": ["text"], "output": "image",
                       "settings": {"quality": "medium", "top_n": 3}},
     "spec": {"label": "Spec", "input": ["text", "image"], "output": "text",

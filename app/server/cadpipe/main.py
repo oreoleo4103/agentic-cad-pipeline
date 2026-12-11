@@ -70,6 +70,11 @@ class NewIdea(BaseModel):
 class IdeaPatch(BaseModel):
     title: str | None = None
     summary: str | None = None
+    image_brief: str | None = None  # the prompt the image model gets; "" = write a new one next time
+
+
+class IdeaImage(BaseModel):
+    rebrief: bool = False  # write a new image brief first instead of reusing the stored one
 
 
 class Greenlight(BaseModel):
@@ -179,7 +184,7 @@ def create_app(services: Services | None = None) -> FastAPI:
 
     @app.patch("/api/projects/{project}/ideas/{idea_id}")
     def edit_idea(project: str, idea_id: str, body: IdeaPatch):
-        return svc.ideation.edit(project, idea_id, body.title, body.summary)
+        return svc.ideation.edit(project, idea_id, body.title, body.summary, body.image_brief)
 
     @app.post("/api/projects/{project}/ideas/generate")
     def generate_ideas(project: str, body: IdeasRun):
@@ -196,9 +201,10 @@ def create_app(services: Services | None = None) -> FastAPI:
         return svc.ideation.reject(project, idea_id)
 
     @app.post("/api/projects/{project}/ideas/{idea_id}/image")
-    def idea_image(project: str, idea_id: str):
+    def idea_image(project: str, idea_id: str, body: IdeaImage | None = None):
         repo.read_idea(project, idea_id)
-        return asdict(jobs.submit("idea_image", project, None, idea_id=idea_id, profile=svc.keys.resolve()))
+        return asdict(jobs.submit("idea_image", project, None, idea_id=idea_id, profile=svc.keys.resolve(),
+                                  rebrief=bool(body and body.rebrief)))
 
     # ---------- parts ----------
     @app.post("/api/projects/{project}/parts")

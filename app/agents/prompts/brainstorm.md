@@ -22,6 +22,5 @@ Reply with a JSON array only. Each item:
   "filament": "name from the filament list",
   "orientation": "how it would sit on the bed and why",
   "structure_notes": "where the load goes, layer direction, weak spots",
-  "effort": "S | M | L",
-  "image_prompt": "visual description for a concept render: shape, proportions, surface, setting"
+  "effort": "S | M | L"
 }

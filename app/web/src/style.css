@@ -933,3 +933,11 @@ button:has(.icon) {
 .keyrow .row {
   margin: 0;
 }
+
+/* image brief on an idea card */
+details.brief {
+  margin-block: 0.5rem;
+}
+details.brief textarea {
+  width: 100%;
+}

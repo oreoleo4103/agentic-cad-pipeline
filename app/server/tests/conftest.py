@@ -50,6 +50,7 @@ class FakeLLM:
         self.reviewer_verdicts = list(reviewer_verdicts or ["pass"])
         self.calls: list[tuple[str, str]] = []
         self.user_content: dict[str, list] = {}  # role -> user message content of each call
+        self.image_prompts: list[str] = []
 
     def chat(self, model, messages, *, temperature=None, reasoning_effort=None, json_mode=False):
         system = messages[0]["content"]
@@ -70,6 +71,9 @@ class FakeLLM:
             text = json.dumps([{"title": "Cable comb", "summary": "Keeps cables tidy.", "printed_parts": ["comb"],
                                 "extra_parts": [], "filament": "PLA-white", "orientation": "flat",
                                 "structure_notes": "fine", "effort": "S", "image_prompt": "a comb"}])
+        elif "You write the image brief" in system:
+            role = "image_brief"
+            text = "A light grey matte PETG cable comb with 5 slots, clipped to the desk edge."
         elif "You filter" in system:
             role = "idea_filter"
             text = "```json\n" + json.dumps([{"title": "Cable comb", "summary": "Keeps cables tidy.",
@@ -83,6 +87,7 @@ class FakeLLM:
 
     def image(self, model, prompt, *, quality=None):
         self.calls.append(("concept_image", model))
+        self.image_prompts.append(prompt)
         return ImageResult(data=PNG, media_type="image/png", cost=0.02)
 
     def key_info(self):

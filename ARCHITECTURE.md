@@ -93,6 +93,7 @@ State lives in `part.yaml` in the part folder. There is no database; the API sca
 |---|---|---|
 | Brainstorm | Generate ideas from project context | model, temperature, number of ideas |
 | Idea filter | Remove ideas that break printer / filament / parts-on-hand constraints | model |
+| Image brief | Turn one idea + its filament + the photos it names into a precise image prompt (needs vision) | model |
 | Concept image | Image for top ideas (style reference only) | image model, quality |
 | Spec | Turn sketch / concept / context into `SPEC.md` | model, reasoning effort |
 | Coder | Write and edit `part.py` (build123d) | model, reasoning effort, max iterations |
@@ -141,7 +142,13 @@ Reviewer gets those photos (max 4) to judge fit and look, never to measure.
    (printed only / printed + one bought part / fix an annoyance).
 2. Idea filter against: P1S bed, single filament per part (multi-color = multi-part), `filaments.md`,
    parts listed in `context.md`.
-3. Concept images for the top few only.
+3. Concept images for the top few only. Before each image, the **Image brief** stage writes the prompt: the
+   image model sees no photos and no project, so the brief spells out shape, part counts, proportions from the
+   sizes, the real filament colour, where and how it attaches (described from the photos the idea names, which
+   the brief model gets as images), a viewpoint, and what to leave out. The brief is stored on the idea
+   (`image_brief`), shown and editable on the card, and reused when the image is regenerated ("New brief +
+   image" writes a fresh one; editing the idea text clears it). If the brief call fails, the image is drawn
+   from the idea text as before.
 4. Curated cards in the UI. Greenlight → creates a part with a draft spec, concept image and
    proposed orientation.
 5. My own ideas: I can note an idea by hand (e.g. one a generated card sparked). It is an idea card like

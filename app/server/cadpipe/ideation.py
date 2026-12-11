@@ -1,4 +1,8 @@
-"""Idea generation: several brainstorm runs -> filter -> concept images -> idea cards.
+"""Idea generation: several brainstorm runs -> filter -> (image brief -> concept image) -> idea cards.
+
+Before each concept image a light "image brief" call turns the idea, its filament and the photos it names into a
+precise prompt for the image model (which sees no photos and no project). The brief is stored on the idea
+(`image_brief`), can be edited by LK, and is reused when the image is regenerated.
 
 Ideas are stored as projects/<project>/ideas/<id>.yaml (+ <id>.png). Status: new | greenlit | rejected.
 """
@@ -74,31 +78,36 @@ class Ideation:
                    "filament": idea.get("filament"), "orientation": idea.get("orientation"),
                    "structure_notes": idea.get("structure_notes"), "effort": idea.get("effort"),
                    "score": idea.get("score"), "reason": idea.get("reason"),
-                   "image_prompt": idea.get("image_prompt"), "image": None}
+                   "image_prompt": idea.get("image_prompt"), "image_brief": None, "image": None}
             self.repo.write_idea(p, rec)
             saved.append(rec)
 
         icfg = self.agents.role("concept_image", ctx)
         top = sorted(saved, key=lambda r: -(r.get("score") or 0))[: int(icfg.get("top_n", 3))]
         for rec in top:
-            ctx.step(f"Concept image: {rec['title']}")
             try:
-                img = self.agents.image(self._image_prompt(rec), ctx=ctx, project=p)
-                ext = "jpg" if "jpeg" in img.media_type else img.media_type.split("/")[-1]
-                fname = f"{rec['id']}.{ext}"
-                (self.repo.ideas_dir(p) / fname).write_bytes(img.data)
-                rec["image"], rec["image_rev"] = fname, int(rec.get("image_rev") or 0) + 1
-                self.repo.write_idea(p, rec)
+                self._make_image(ctx, p, rec)
             except Exception as e:  # noqa: BLE001
                 ctx.log(f"Concept image failed for {rec['id']}: {e}")
         return {"ideas": [r["id"] for r in saved]}
 
     def generate_image(self, ctx: JobContext) -> dict[str, Any]:
-        """Job kind `idea_image`: concept image for one idea on demand. params: idea_id."""
+        """Job kind `idea_image`: concept image for one idea on demand. params: idea_id, rebrief? (write a new
+        image brief first instead of reusing the stored one)"""
         p = ctx.job.project
         rec = self.repo.read_idea(p, ctx.job.params["idea_id"])
+        return {"image": self._make_image(ctx, p, rec, rebrief=bool(ctx.job.params.get("rebrief")))}
+
+    def _make_image(self, ctx: JobContext, p: str, rec: dict[str, Any], rebrief: bool = False) -> str:
+        if rebrief or not rec.get("image_brief"):
+            ctx.step(f"Image brief: {rec['title']}")
+            try:
+                rec["image_brief"] = self._brief(ctx, p, rec) or None
+                self.repo.write_idea(p, rec)
+            except Exception as e:  # noqa: BLE001  the image still works from the idea text alone
+                ctx.log(f"Image brief failed for {rec['id']}, using the idea text: {e}")
         ctx.step(f"Concept image: {rec['title']}")
-        img = self.agents.image(self._image_prompt(rec), ctx=ctx, project=p)
+        img = self.agents.image(rec.get("image_brief") or self._image_prompt(rec), ctx=ctx, project=p)
         fname = f"{rec['id']}.{'jpg' if 'jpeg' in img.media_type else img.media_type.split('/')[-1]}"
         d = self.repo.ideas_dir(p)
         (d / fname).write_bytes(img.data)
@@ -107,7 +116,30 @@ class Ideation:
             (d / old).unlink(missing_ok=True)
         rec["image"], rec["image_rev"] = fname, int(rec.get("image_rev") or 0) + 1  # image_rev: UI cache-buster
         self.repo.write_idea(p, rec)
-        return {"image": fname}
+        return fname
+
+    def _brief(self, ctx: JobContext, p: str, rec: dict[str, Any]) -> str:
+        """One light call: idea + filament colour + named photos -> a precise prompt for the image model."""
+        idea = {k: rec.get(k) for k in ("title", "summary", "printed_parts", "extra_parts", "filament",
+                                         "orientation", "structure_notes") if rec.get(k)}
+        filament = next((f"{f['name']} {f['notes']}".strip() for f in self.repo.filaments()
+                         if f["name"] == rec.get("filament")), None)
+        context = self.repo.read_context(p)
+        named = self.photos.referenced(p, json.dumps(idea), context)
+        text = (f"# Idea\n```json\n{json.dumps(idea, indent=1, ensure_ascii=False)}\n```\n\n"
+                f"# Filament\n{filament or rec.get('filament') or '(not chosen: pick a plain colour from the list)'}\n\n"
+                f"# Available filaments\n" + ("\n".join(f"- {f['name']} {f['notes']}" for f in self.repo.filaments())
+                                             or "(none listed)") + "\n\n"
+                f"# Printer\n{json.dumps(self.repo.printer())}\n\n"
+                f"# Project context\n{context}\n\n"
+                + (f"{t}\n\n" if (t := self.photos.context_text(p)) else ""))
+        content: list[dict[str, Any]] = [{"type": "text", "text": text}]
+        if named:  # only the photos this idea is about: the image must match that spot
+            content.append({"type": "text", "text": "# Photos this idea refers to (label + description, then photo)"})
+            content += self.photos.content_parts(p, limit=4, prefer=named, only=named)
+        res, _ = self.agents.chat("image_brief", content, ctx=ctx, project=p)
+        brief = res.text.strip().strip("`").strip()
+        return brief[:2000]
 
     def note(self, project: str, title: str, summary: str = "") -> dict[str, Any]:
         """An idea LK writes down himself (e.g. sparked by a generated one). Not part of the context."""
@@ -121,11 +153,12 @@ class Ideation:
                "source": "manual", "title": title, "summary": (summary or "").strip(),
                "printed_parts": [], "extra_parts": [], "filament": None, "orientation": None,
                "structure_notes": None, "effort": None, "score": None, "reason": None,
-               "image_prompt": None, "image": None}
+               "image_prompt": None, "image_brief": None, "image": None}
         self.repo.write_idea(project, rec)
         return rec
 
-    def edit(self, project: str, idea_id: str, title: str | None = None, summary: str | None = None) -> dict[str, Any]:
+    def edit(self, project: str, idea_id: str, title: str | None = None, summary: str | None = None,
+             image_brief: str | None = None) -> dict[str, Any]:
         rec = self.repo.read_idea(project, idea_id)
         if title is not None:
             if not title.strip():
@@ -134,7 +167,11 @@ class Ideation:
         if summary is not None:
             rec["summary"] = summary.strip()[:4000]
         if title is not None or summary is not None:
-            rec["image_prompt"] = None  # image follows the edited text
+            rec["image_prompt"] = rec["image_brief"] = None  # the next image follows the edited text
+        if image_brief is not None:  # LK's own wording for the image model; empty = write a new one next time
+            if len(image_brief) > 4000:
+                raise Invalid("image brief too long")
+            rec["image_brief"] = image_brief.strip() or None
         self.repo.write_idea(project, rec)
         return rec
 

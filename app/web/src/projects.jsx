@@ -214,7 +214,9 @@ function IdeaDialog({ root, idea, close, done }) {
             defaultValue={idea?.summary}
             placeholder="What it does, where it goes, what makes it different"
           />
-          <small>Also used as the prompt for a concept image.</small>
+          <small>
+            The concept image is drawn from an image brief written from this.
+          </small>
         </label>
         {!editing && (
           <label class="inline">
@@ -224,6 +226,39 @@ function IdeaDialog({ root, idea, close, done }) {
         )}
       </Form>
     </Dialog>
+  );
+}
+// The prompt the image model got (written by the Image brief stage). Editable; regenerating reuses it.
+function ImageBrief({ root, i }) {
+  const { refresh, notify } = useApp();
+  return (
+    <details class="brief">
+      <summary>Image brief</summary>
+      {i.status === "new" ? (
+        <Form
+          label="Save brief"
+          submit={async (v) => {
+            await api(root + "/" + i.id, "PATCH", { image_brief: v.image_brief });
+            refresh();
+            notify(
+              v.image_brief.trim()
+                ? "Brief saved. Regenerate the image to use it."
+                : "Brief cleared. The next image gets a new one.",
+            );
+          }}
+        >
+          <textarea
+            name="image_brief"
+            rows="6"
+            maxLength={4000}
+            defaultValue={i.image_brief || ""}
+            placeholder="Written before the next image. Or write your own: what the image model should draw."
+          />
+        </Form>
+      ) : (
+        <p>{i.image_brief}</p>
+      )}
+    </details>
   );
 }
 function Ideas({ p, project }) {
@@ -258,7 +293,9 @@ function Ideas({ p, project }) {
               placeholder="Optional constraints or focus"
             />
           </label>
-          <ProfilePick roles={["brainstorm", "idea_filter", "concept_image"]} />
+          <ProfilePick
+            roles={["brainstorm", "idea_filter", "image_brief", "concept_image"]}
+          />
         </Form>
       </section>
       <JobPanel job={job} />
@@ -332,6 +369,9 @@ function Ideas({ p, project }) {
                     ))}
                   </dl>
                 )}
+                {(i.image_brief || i.status === "new") && (
+                  <ImageBrief key={i.image_brief || ""} root={root} i={i} />
+                )}
                 <div class="ideaactions">
                   {i.status === "new" && (
                     <>
@@ -374,6 +414,19 @@ function Ideas({ p, project }) {
                     >
                       <Icon name="image" />{" "}
                       {i.image ? "Regenerate image" : "Generate image"}
+                    </Action>
+                  )}
+                  {i.image_brief && i.status === "new" && (
+                    <Action
+                      run={async () =>
+                        track(
+                          await api(root + "/" + i.id + "/image", "POST", {
+                            rebrief: true,
+                          }),
+                        )
+                      }
+                    >
+                      <Icon name="image" /> New brief + image
                     </Action>
                   )}
                   {i.status === "new" && (

@@ -8,6 +8,8 @@ roles:
   idea_filter:
     model: openai/gpt-6.1-sol
     keep: 8
+  image_brief:
+    model: anthropic/claude-haiku-5.5
   concept_image:
     model: openai/gpt-image-2
     quality: medium
@@ -30,6 +32,8 @@ mistral:
     model: mistral-large-latest
   idea_filter:
     model: mistral-small-latest
+  image_brief:
+    model: mistral-medium-latest
   concept_image:
     model: mistral-medium-latest
   spec:
