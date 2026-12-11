@@ -1,6 +1,8 @@
 """End-to-end through the HTTP API with a fake LLM and the real build123d runner."""
 from __future__ import annotations
 
+import json
+
 from fastapi.testclient import TestClient
 
 from cadpipe.main import create_app
@@ -67,7 +69,7 @@ def test_full_flow(svc, fake_llm):
     assert c.get("/api/queue").json()["groups"] == []
 
     spend = c.get("/api/spend").json()
-    assert spend["local"]["calls"] == 3 and spend["openrouter"]["limit"] == 20
+    assert spend["local"]["calls"] == 3 and spend["keys"][0]["openrouter"]["limit"] == 20
 
 
 def test_loop_retries_on_error_and_review_fail(root):
@@ -77,7 +79,7 @@ def test_loop_retries_on_error_and_review_fail(root):
 
     broken = "from build123d import *\npart = undefined_name\n"
     llm = FakeLLM(coder_scripts=[broken, GOOD_SCRIPT, GOOD_SCRIPT], reviewer_verdicts=["fail", "pass"])
-    svc = Services(Settings(root=root, openrouter_api_key="t", git_commit=False), llm_factory=lambda: llm)
+    svc = Services(Settings(root=root, openrouter_api_key="t", git_commit=False), llm_factory=lambda secret: llm)
     c = TestClient(create_app(svc))
     c.post("/api/projects", json={"name": "p"})
     c.post("/api/projects/p/parts", json={"name": "x", "filament": "PETG-grey"})
@@ -113,8 +115,59 @@ def test_guards(svc):
     assert c.patch("/api/projects/g/parts/a", json={"filament": "nope"}).status_code == 400
     assert c.get("/api/projects/missing").status_code == 404
     assert c.get("/files/app/agents/models.yaml").status_code == 400
-    r = c.put("/api/settings/models", json={"roles": {"coder": {"model": "a/b"}}})
+    assert c.get("/files/app/.state/keys.yaml").status_code == 400
+    r = c.patch("/api/settings/keys/main", json={"roles": {"coder": {"model": "a/b"}}})
     assert r.status_code == 200 and r.json()["roles"]["coder"]["model"] == "a/b"
+    assert c.patch("/api/settings/keys/main", json={"roles": {"coder": {"bogus": 1}}}).status_code == 400
+    assert c.post("/api/projects/g/parts/a/run", json={"key": "nope"}).status_code == 404
+
+
+def test_keys_each_with_own_models(root):
+    """Env key is imported as 'main'; a second key has its own models; a run uses the key it was given."""
+    import os
+    import stat
+
+    from cadpipe.config import Settings
+    from cadpipe.services import Services
+
+    clients: dict[str, FakeLLM] = {}
+
+    def factory(secret):
+        return clients.setdefault(secret, FakeLLM())
+
+    svc = Services(Settings(root=root, openrouter_api_key="sk-env-1234", git_commit=False), llm_factory=factory)
+    c = TestClient(create_app(svc))
+    listed = c.get("/api/settings/keys").json()
+    assert listed["default"] == "main" and listed["keys"][0]["masked"] == "…1234"
+    f = svc.settings.keys_file
+    assert stat.S_IMODE(os.stat(f).st_mode) == 0o600
+
+    side = c.post("/api/settings/keys", json={"name": "Side project", "key": "sk-side-9999"}).json()
+    assert side["id"] == "side-project" and not side["default"]
+    assert side["roles"]["coder"]["model"] == listed["keys"][0]["roles"]["coder"]["model"]  # copied from default
+    c.patch("/api/settings/keys/side-project", json={"roles": {r: {"model": f"cheap/{r}"} for r in
+                                                             ("spec", "coder", "reviewer")}})
+    body = json.dumps(c.get("/api/settings/keys").json())
+    assert "sk-side-9999" not in body and "sk-env-1234" not in body  # secrets never leave the server
+
+    c.post("/api/projects", json={"name": "p"})
+    c.post("/api/projects/p/parts", json={"name": "x", "filament": "PETG-grey"})
+    job = c.post("/api/projects/p/parts/x/run", json={"key": "side-project"}).json()
+    assert job["params"]["key"] == "side-project"
+    _wait(svc)
+    assert "sk-env-1234" not in clients  # the default key was never used
+    assert clients["sk-side-9999"].calls == [("spec", "cheap/spec"), ("coder", "cheap/coder"),
+                                             ("reviewer", "cheap/reviewer")]
+    hist = c.get("/api/projects/p/parts/x").json()["history"]
+    assert hist[-1]["key"] == "Side project"
+
+    # no key given -> the default, stored on the job
+    c.post("/api/settings/keys/side-project/default")
+    job = c.post("/api/projects/p/parts/x/run", json={"instruction": "again"}).json()
+    assert job["params"]["key"] == "side-project"
+    _wait(svc)
+    c.delete("/api/settings/keys/side-project")
+    assert c.get("/api/settings/keys").json()["default"] == "main"
 
 
 def _jpeg(w=3000, h=2000, color=(200, 80, 40), exif_orientation=None) -> bytes:
@@ -236,7 +289,7 @@ def test_own_idea(svc, fake_llm):
 
     # edit an idea that has an image, then regenerate: prompt uses the new text, file replaced in place
     c.patch(f"/api/projects/desk/ideas/{own['id']}", json={"summary": "Matte black, two prongs."})
-    before = c.get(f"/api/projects/desk/ideas").json()[0]
+    before = next(i for i in c.get("/api/projects/desk/ideas").json() if i["id"] == own["id"])
     prompts = []
     orig_image = fake_llm.image
     fake_llm.image = lambda model, prompt, quality=None: (prompts.append(prompt), orig_image(model, prompt))[1]

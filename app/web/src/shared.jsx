@@ -230,11 +230,12 @@ export function Editor({ title, text, url }) {
     </details>
   );
 }
-export function ModelField({ role, value, optional = false }) {
+export function ModelField({ role, value }) {
   const [catalog, set] = useState([]),
     [error, fail] = useState(""),
     [busy, loading] = useState(false),
-    [selected, select] = useState(value || "");
+    [selected, select] = useState(value || ""),
+    [list] = useState(() => "models-" + role + "-" + Math.random().toString(36).slice(2, 8)); // one per key form
   const model = catalog.find((m) => m.id === selected);
   async function load(refresh = false) {
     loading(true);
@@ -259,16 +260,16 @@ export function ModelField({ role, value, optional = false }) {
         Model
         <input
           name={role + ".model"}
-          list={"models-" + role}
+          list={list}
           defaultValue={value || ""}
-          placeholder={optional ? "Use configured model" : "Search models"}
+          placeholder="Search models"
           onInput={(e) => select(e.currentTarget.value)}
           onFocus={() => {
             if (!catalog.length && !busy && !error) load();
           }}
         />
       </label>
-      <datalist id={"models-" + role}>
+      <datalist id={list}>
         {catalog.map((m) => (
           <option value={m.id} key={m.id}>
             {m.name} · In {m.price_in_per_m ?? "—"} / Out{" "}
@@ -292,7 +293,7 @@ export function ModelField({ role, value, optional = false }) {
     </div>
   );
 }
-export function RoleFields({ role, cfg, optional = false }) {
+export function RoleFields({ role, cfg }) {
   const { meta } = useApp(),
     def = meta.roles[role];
   return (
@@ -301,14 +302,13 @@ export function RoleFields({ role, cfg, optional = false }) {
       <small>
         {def.input.join(" + ")} input · {def.output} output
       </small>
-      <ModelField role={role} value={cfg?.model} optional={optional} />
+      <ModelField role={role} value={cfg?.model} />
       <div class="fields">
         {Object.keys(def.settings).map((k) => (
           <label key={k}>
             {k.replaceAll("_", " ")}
             {meta.setting_choices[k] ? (
               <select name={role + "." + k}>
-                {optional && <option value="">Default</option>}
                 {meta.setting_choices[k].map((o) => (
                   <option selected={cfg?.[k] === o}>{o}</option>
                 ))}
@@ -320,8 +320,7 @@ export function RoleFields({ role, cfg, optional = false }) {
                 min={k === "temperature" || k === "top_n" ? 0 : 1}
                 name={role + "." + k}
                 defaultValue={cfg?.[k] ?? ""}
-                placeholder={optional ? "Default" : ""}
-                required={!optional}
+                required
               />
             )}
           </label>
@@ -342,6 +341,35 @@ export function roleValues(values) {
       : Number(val);
   }
   return roles;
+}
+// Which API key a run uses. Each key has its own model per role (Settings). Hidden with only one key.
+export function KeyPick({ roles }) {
+  const { rev } = useApp(),
+    state = useData("/api/settings/keys", rev),
+    keys = state.data?.keys || [],
+    [picked, pick] = useState(null);
+  if (keys.length < 2) return null;
+  const current = keys.find((k) => k.id === picked) || keys.find((k) => k.default);
+  return (
+    <label>
+      API key
+      <select name="key" onChange={(e) => pick(e.currentTarget.value)}>
+        {keys.map((k) => (
+          <option value={k.id} selected={k.id === current?.id}>
+            {k.name}
+            {k.default ? " (default)" : ""}
+          </option>
+        ))}
+      </select>
+      {current && (
+        <small>
+          {roles
+            .map((r) => state.data.definitions[r].label + ": " + (current.roles[r]?.model || "—"))
+            .join(" · ")}
+        </small>
+      )}
+    </label>
+  );
 }
 export function JobPanel({ job }) {
   if (!job) return null;

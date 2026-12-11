@@ -17,6 +17,7 @@ def _default_root() -> Path:
 @dataclass
 class Settings:
     root: Path = field(default_factory=lambda: Path(os.environ.get("CADPIPE_ROOT", _default_root())))
+    # Only imported once as the first key ("main") when app/.state/keys.yaml has none; keys live there after that.
     openrouter_api_key: str = field(default_factory=lambda: os.environ.get("OPENROUTER_API_KEY", ""))
     openrouter_base_url: str = field(
         default_factory=lambda: os.environ.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
@@ -72,6 +73,11 @@ class Settings:
         d = self.root / "app" / ".state"
         d.mkdir(parents=True, exist_ok=True)
         return d
+
+    @property
+    def keys_file(self) -> Path:
+        """OpenRouter keys + their models (secret, mode 600)."""
+        return self.state_dir / "keys.yaml"
 
     @property
     def web_dist(self) -> Path:

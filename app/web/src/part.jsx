@@ -12,8 +12,7 @@ import {
   Filaments,
   Dialog,
   JobPanel,
-  RoleFields,
-  roleValues,
+  KeyPick,
   Action,
   projLink,
 } from "./shared";
@@ -211,7 +210,7 @@ export function Part({ p, n }) {
                 await api(url + "/run", "POST", {
                   instruction: v.instruction,
                   regenerate_spec: !!v.rewrite,
-                  overrides: roleValues(v),
+                  key: v.key || null,
                 }),
               )
             }
@@ -223,16 +222,13 @@ export function Part({ p, n }) {
                 placeholder="Describe a change, or leave empty for the first run."
               />
             </label>
-            <details>
-              <summary>Run options</summary>
+            <KeyPick roles={["spec", "coder", "reviewer"]} />
+            <div>
               <label class="inline">
                 <input name="rewrite" type="checkbox" />
                 Rewrite spec
               </label>
-              {["spec", "coder", "reviewer"].map((role) => (
-                <RoleFields role={role} optional />
-              ))}
-            </details>
+            </div>
           </Form>
         </section>
         <section class="panel">

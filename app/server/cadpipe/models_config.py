@@ -1,4 +1,4 @@
-"""Per-role model settings (app/agents/models.yaml) and the OpenRouter model catalog."""
+"""Role definitions, default models for new keys (app/agents/models.yaml) and the OpenRouter model catalog."""
 from __future__ import annotations
 
 import json
@@ -31,6 +31,8 @@ SETTING_CHOICES = {
 
 
 class ModelsConfig:
+    """Starting models for a new API key (app/agents/models.yaml). Each key keeps its own copy (keys.py)."""
+
     def __init__(self, path: Path):
         self.path = path
 
@@ -44,33 +46,6 @@ class ModelsConfig:
             cfg.setdefault("model", None)
             out[role] = cfg
         return out
-
-    def role(self, role: str, override: dict[str, Any] | None = None) -> dict[str, Any]:
-        if role not in ROLES:
-            raise KeyError(role)
-        cfg = dict(self.load()[role])
-        if override:
-            cfg.update({k: v for k, v in override.items() if v is not None})
-        if not cfg.get("model"):
-            raise ValueError(f"no model configured for role '{role}' (Settings page / app/agents/models.yaml)")
-        return cfg
-
-    def save(self, roles: dict[str, dict[str, Any]]) -> dict[str, Any]:
-        current = self.load()
-        for role, cfg in roles.items():
-            if role not in ROLES:
-                raise KeyError(f"unknown role {role}")
-            allowed = set(ROLES[role]["settings"]) | {"model"}
-            bad = set(cfg) - allowed
-            if bad:
-                raise ValueError(f"unknown settings for {role}: {sorted(bad)}")
-            for k, choices in SETTING_CHOICES.items():
-                if k in cfg and cfg[k] not in choices:
-                    raise ValueError(f"{role}.{k} must be one of {choices}")
-            current[role].update(cfg)
-        header = "# Model per role. Edited from the Settings page; slugs are OpenRouter model IDs.\n"
-        self.path.write_text(header + yaml.safe_dump({"roles": current}, sort_keys=False))
-        return current
 
 
 class ModelCatalog:

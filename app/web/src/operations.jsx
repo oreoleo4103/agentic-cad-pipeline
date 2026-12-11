@@ -10,6 +10,7 @@ import {
   Action,
   RoleFields,
   roleValues,
+  Dialog,
   partLink,
   usd,
 } from "./shared";
@@ -132,8 +133,11 @@ function Spend() {
           <>
             <Chip>{health.data.ok ? "Online" : "Unavailable"}</Chip>
             <p>
-              OpenRouter key{" "}
-              {health.data.has_api_key ? "configured" : "missing"}
+              {health.data.api_keys
+                ? health.data.api_keys +
+                  " OpenRouter key" +
+                  (health.data.api_keys > 1 ? "s" : "")
+                : "No OpenRouter key: add one under API keys"}
             </p>
           </>
         ) : (
@@ -164,71 +168,178 @@ function Spend() {
                 )}
               </details>
             ))}
-            <h3>OpenRouter</h3>
-            {s.openrouter_error ? (
-              <p class="error">{s.openrouter_error}</p>
-            ) : (
-              <dl>
-                {[
-                  "usage_monthly",
-                  "limit",
-                  "limit_remaining",
-                  "limit_reset",
-                ].map((k) => (
-                  <>
-                    <dt>{k.replaceAll("_", " ")}</dt>
-                    <dd>
-                      {s.openrouter?.[k] == null
-                        ? "—"
-                        : k === "limit_reset"
-                          ? s.openrouter[k]
-                          : usd(s.openrouter[k])}
-                    </dd>
-                  </>
-                ))}
-              </dl>
-            )}
+            {s.keys.map((k) => (
+              <>
+                <h3>
+                  OpenRouter · {k.name}
+                  {s.local.by_key?.[k.id] != null && (
+                    <small> · {usd(s.local.by_key[k.id])} here</small>
+                  )}
+                </h3>
+                {k.error ? (
+                  <p class="error">{k.error}</p>
+                ) : (
+                  <dl>
+                    {[
+                      "usage_monthly",
+                      "limit",
+                      "limit_remaining",
+                      "limit_reset",
+                    ].map((f) => (
+                      <>
+                        <dt>{f.replaceAll("_", " ")}</dt>
+                        <dd>
+                          {k.openrouter?.[f] == null
+                            ? "—"
+                            : f === "limit_reset"
+                              ? k.openrouter[f]
+                              : usd(k.openrouter[f])}
+                        </dd>
+                      </>
+                    ))}
+                  </dl>
+                )}
+              </>
+            ))}
           </>
         )}
       </section>
     </aside>
   );
 }
+function KeyCard({ k, data }) {
+  const { refresh, notify } = useApp(),
+    url = "/api/settings/keys/" + k.id,
+    [renaming, rename] = useState(false);
+  return (
+    <details class="panel keycard">
+      <summary>
+        {k.name}
+        {k.default && <Chip>default</Chip>}
+        <small>{k.masked}</small>
+      </summary>
+      <div class="row">
+        {!k.default && (
+          <Action
+            run={async () => {
+              await api(url + "/default", "POST");
+              refresh();
+              notify(k.name + " is now the default");
+            }}
+          >
+            Make default
+          </Action>
+        )}
+        <button type="button" onClick={() => rename(true)}>
+          Rename or replace key
+        </button>
+        <Action
+          run={async () => {
+            if (!confirm("Remove the key " + k.name + " and its models?")) return;
+            await api(url, "DELETE");
+            refresh();
+            notify(k.name + " removed");
+          }}
+        >
+          Remove
+        </Action>
+      </div>
+      {renaming && (
+        <Dialog title={"Key " + k.name} close={() => rename(false)}>
+          <Form
+            primary
+            label="Save"
+            submit={async (v) => {
+              await api(url, "PATCH", { name: v.name, key: v.secret || null });
+              rename(false);
+              refresh();
+              notify("Key saved");
+            }}
+          >
+            <label>
+              Name
+              <input name="name" required defaultValue={k.name} />
+            </label>
+            <label>
+              New key
+              <input
+                name="secret"
+                type="password"
+                autocomplete="off"
+                placeholder={"Leave empty to keep " + k.masked}
+              />
+            </label>
+          </Form>
+        </Dialog>
+      )}
+      <h3>Models for this key</h3>
+      <Form
+        label="Save models"
+        submit={async (v) => {
+          await api(url, "PATCH", { roles: roleValues(v) });
+          refresh();
+          notify("Models for " + k.name + " saved");
+        }}
+      >
+        {Object.keys(data.definitions).map((role) => (
+          <RoleFields key={role} role={role} cfg={k.roles[role]} />
+        ))}
+      </Form>
+    </details>
+  );
+}
 export function Settings() {
   const { rev, refresh, notify } = useApp(),
-    state = useData("/api/settings/models", rev);
+    state = useData("/api/settings/keys", rev);
   return (
     <>
       <Head title="Settings" />
       <div class="homegrid">
         <section>
           <div class="sectionline">
-            <h2>Model roles</h2>
+            <h2>API keys</h2>
           </div>
+          <p class="muted">
+            Each OpenRouter key has its own model for every stage. Runs use the
+            default key unless you pick another one.
+          </p>
           {state.data ? (
-            Object.entries(state.data.roles).map(([role, cfg]) => (
-              <details key={role} class="panel">
-                <summary>
-                  {state.data.definitions[role].label}
-                  <small>{cfg.model || "Select model"}</small>
-                </summary>
-                <Form
-                  label="Save role"
-                  submit={async (v) => {
-                    await api("/api/settings/models", "PUT", {
-                      roles: roleValues(v),
-                    });
-                    refresh();
-                    notify("Role saved");
-                  }}
-                >
-                  <RoleFields role={role} cfg={cfg} />
-                </Form>
-              </details>
+            state.data.keys.map((k) => (
+              <KeyCard key={k.id + rev} k={k} data={state.data} />
             ))
           ) : (
             <Feedback state={state} />
           )}
+          <details class="panel">
+            <summary>＋ Add a key</summary>
+            <Form
+              primary
+              label="Add key"
+              submit={async (v) => {
+                const k = await api("/api/settings/keys", "POST", {
+                  name: v.name,
+                  key: v.secret,
+                });
+                refresh();
+                notify("Added " + k.name + ". It starts with the default key's models.");
+              }}
+            >
+              <label>
+                Name
+                <input name="name" required placeholder="e.g. Cheap tests" />
+              </label>
+              <label>
+                OpenRouter key
+                <input
+                  name="secret"
+                  type="password"
+                  required
+                  autocomplete="off"
+                  placeholder="sk-or-v1-…"
+                />
+              </label>
+            </Form>
+          </details>
         </section>
         <Spend />
       </div>

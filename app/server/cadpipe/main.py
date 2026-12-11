@@ -48,7 +48,7 @@ class MetaPatch(BaseModel):
 class CadRun(BaseModel):
     instruction: str | None = None
     regenerate_spec: bool = False
-    overrides: dict[str, dict[str, Any]] | None = None  # {role: {model, reasoning_effort, ...}}
+    key: str | None = None  # API key id; its models are used. None -> default key
 
 
 class ParamChanges(BaseModel):
@@ -57,7 +57,7 @@ class ParamChanges(BaseModel):
 
 class IdeasRun(BaseModel):
     prompt: str | None = None
-    overrides: dict[str, dict[str, Any]] | None = None
+    key: str | None = None
 
 
 class NewIdea(BaseModel):
@@ -75,8 +75,15 @@ class Greenlight(BaseModel):
     part_name: str | None = None
 
 
-class ModelSettings(BaseModel):
-    roles: dict[str, dict[str, Any]]
+class NewKey(BaseModel):
+    name: str
+    key: str
+
+
+class KeyPatch(BaseModel):
+    name: str | None = None
+    key: str | None = None  # replace the secret
+    roles: dict[str, dict[str, Any]] | None = None
 
 
 def create_app(services: Services | None = None) -> FastAPI:
@@ -101,7 +108,7 @@ def create_app(services: Services | None = None) -> FastAPI:
     # ---------- meta ----------
     @app.get("/api/health")
     def health():
-        return {"ok": True, "has_api_key": bool(svc.settings.openrouter_api_key)}
+        return {"ok": True, "api_keys": len(svc.keys.list()["keys"])}
 
     @app.get("/api/meta")
     def meta():
@@ -152,7 +159,8 @@ def create_app(services: Services | None = None) -> FastAPI:
     @app.post("/api/projects/{project}/ideas")
     def note_idea(project: str, body: NewIdea):
         rec = svc.ideation.note(project, body.title, body.summary)
-        job = asdict(jobs.submit("idea_image", project, None, idea_id=rec["id"])) if body.generate_image else None
+        job = asdict(jobs.submit("idea_image", project, None, idea_id=rec["id"], key=svc.keys.resolve())) \
+            if body.generate_image else None
         return {"idea": rec, "job": job}
 
     @app.patch("/api/projects/{project}/ideas/{idea_id}")
@@ -163,7 +171,7 @@ def create_app(services: Services | None = None) -> FastAPI:
     def generate_ideas(project: str, body: IdeasRun):
         repo.get_project(project)
         busy_guard(project, None)
-        return asdict(jobs.submit("ideas", project, None, prompt=body.prompt, overrides=body.overrides))
+        return asdict(jobs.submit("ideas", project, None, prompt=body.prompt, key=svc.keys.resolve(body.key)))
 
     @app.post("/api/projects/{project}/ideas/{idea_id}/greenlight")
     def greenlight(project: str, idea_id: str, body: Greenlight):
@@ -176,7 +184,7 @@ def create_app(services: Services | None = None) -> FastAPI:
     @app.post("/api/projects/{project}/ideas/{idea_id}/image")
     def idea_image(project: str, idea_id: str):
         repo.read_idea(project, idea_id)
-        return asdict(jobs.submit("idea_image", project, None, idea_id=idea_id))
+        return asdict(jobs.submit("idea_image", project, None, idea_id=idea_id, key=svc.keys.resolve()))
 
     # ---------- parts ----------
     @app.post("/api/projects/{project}/parts")
@@ -225,7 +233,7 @@ def create_app(services: Services | None = None) -> FastAPI:
         repo.read_meta(project, part)
         busy_guard(project, part)
         return asdict(jobs.submit("cad", project, part, instruction=body.instruction,
-                                  regenerate_spec=body.regenerate_spec, overrides=body.overrides))
+                                  regenerate_spec=body.regenerate_spec, key=svc.keys.resolve(body.key)))
 
     @app.post("/api/projects/{project}/parts/{part}/params")
     def set_params(project: str, part: str, body: ParamChanges):
@@ -296,16 +304,26 @@ def create_app(services: Services | None = None) -> FastAPI:
         return asdict(jobs.cancel(job_id))
 
     # ---------- settings ----------
-    @app.get("/api/settings/models")
-    def get_models():
-        return {"roles": svc.models.load(), "definitions": ROLES, "setting_choices": SETTING_CHOICES}
+    @app.get("/api/settings/keys")
+    def list_keys():
+        return {**svc.keys.list(), "definitions": ROLES, "setting_choices": SETTING_CHOICES}
 
-    @app.put("/api/settings/models")
-    def put_models(body: ModelSettings):
-        try:
-            return {"roles": svc.models.save(body.roles)}
-        except (KeyError, ValueError) as e:
-            raise HTTPException(400, str(e))
+    @app.post("/api/settings/keys")
+    def add_key(body: NewKey):
+        return svc.keys.add(body.name, body.key)
+
+    @app.patch("/api/settings/keys/{key_id}")
+    def patch_key(key_id: str, body: KeyPatch):
+        return svc.keys.update(key_id, body.name, body.key, body.roles)
+
+    @app.post("/api/settings/keys/{key_id}/default")
+    def default_key(key_id: str):
+        return svc.keys.set_default(key_id)
+
+    @app.delete("/api/settings/keys/{key_id}")
+    def delete_key(key_id: str):
+        svc.keys.delete(key_id)
+        return {"ok": True}
 
     @app.get("/api/settings/available-models/{role}")
     def available_models(role: str, refresh: bool = False):
@@ -318,13 +336,16 @@ def create_app(services: Services | None = None) -> FastAPI:
 
     @app.get("/api/spend")
     def spend():
-        out: dict[str, Any] = {"local": svc.spend.month_summary()}
-        try:
-            k = svc.llm_factory().key_info()  # type: ignore[attr-defined]
-            out["openrouter"] = {key: k.get(key) for key in
-                                 ("usage", "usage_monthly", "usage_daily", "limit", "limit_remaining", "limit_reset")}
-        except Exception as e:  # noqa: BLE001
-            out["openrouter_error"] = str(e)
+        out: dict[str, Any] = {"local": svc.spend.month_summary(), "keys": []}
+        for k in svc.keys.list()["keys"]:
+            row: dict[str, Any] = {"id": k["id"], "name": k["name"], "default": k["default"]}
+            try:
+                info = svc.agents.llm(k["id"]).key_info()  # type: ignore[attr-defined]
+                row["openrouter"] = {f: info.get(f) for f in
+                                     ("usage", "usage_monthly", "usage_daily", "limit", "limit_remaining", "limit_reset")}
+            except Exception as e:  # noqa: BLE001
+                row["error"] = str(e)
+            out["keys"].append(row)
         return out
 
     # ---------- files ----------

@@ -43,16 +43,22 @@ def test_filaments_and_slugs(svc):
         svc.repo.require_filament("ABS-black")
 
 
-def test_models_config_roundtrip(root):
+def test_keys_roles(root):
+    from cadpipe.keys import Keys
+
     mc = ModelsConfig(root / "app" / "agents" / "models.yaml")
-    assert mc.role("coder")["model"]
-    mc.save({"coder": {"model": "x/y", "max_iterations": 2}})
-    assert mc.role("coder")["model"] == "x/y"
-    assert mc.role("coder", {"model": "z/w"})["model"] == "z/w"
-    with pytest.raises(ValueError):
-        mc.save({"coder": {"reasoning_effort": "extreme"}})
-    with pytest.raises(ValueError):
-        mc.save({"coder": {"temperature": 1}})
+    keys = Keys(root / "app" / ".state" / "keys.yaml", mc)
+    with pytest.raises(Invalid):
+        keys.role("coder")  # no key yet
+    k = keys.add("Main", "sk-1")
+    assert keys.role("coder")["model"] == mc.load()["coder"]["model"]  # starts from models.yaml
+    keys.update(k["id"], roles={"coder": {"model": "x/y", "max_iterations": 2}})
+    assert keys.role("coder")["model"] == "x/y" and keys.role("coder")["max_iterations"] == 2
+    assert keys.role("spec")["model"] == mc.load()["spec"]["model"]
+    with pytest.raises(Invalid):
+        keys.update(k["id"], roles={"coder": {"reasoning_effort": "extreme"}})
+    with pytest.raises(Invalid):
+        keys.update(k["id"], roles={"coder": {"temperature": 1}})
 
 
 def test_safe_path(svc):
@@ -72,7 +78,7 @@ def test_print_out_outside_repo(root, tmp_path_factory, monkeypatch):
     monkeypatch.setenv("CADPIPE_PRINT_OUT", str(out))
     s = Settings(root=root, openrouter_api_key="test", git_commit=False)
     assert s.print_out == out
-    svc = Services(s, llm_factory=lambda: None)
+    svc = Services(s, llm_factory=lambda secret: None)
     q, repo = svc.queue, svc.repo
     repo.create_project("rack")
     repo.create_part("rack", "hook", filament="PLA-white", copies=1)

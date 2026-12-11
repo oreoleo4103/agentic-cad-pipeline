@@ -15,8 +15,7 @@ import {
   usd,
   Editor,
   Action,
-  RoleFields,
-  roleValues,
+  KeyPick,
   JobPanel,
   active,
   Icon,
@@ -247,7 +246,7 @@ function Ideas({ p, project }) {
             track(
               await api(root + "/generate", "POST", {
                 prompt: v.prompt,
-                overrides: roleValues(v),
+                key: v.key || null,
               }),
             )
           }
@@ -259,12 +258,7 @@ function Ideas({ p, project }) {
               placeholder="Optional constraints or focus"
             />
           </label>
-          <details>
-            <summary>Model overrides</summary>
-            {["brainstorm", "idea_filter", "concept_image"].map((role) => (
-              <RoleFields role={role} optional />
-            ))}
-          </details>
+          <KeyPick roles={["brainstorm", "idea_filter", "concept_image"]} />
         </Form>
       </section>
       <JobPanel job={job} />

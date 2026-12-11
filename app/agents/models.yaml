@@ -1,4 +1,4 @@
-# Model per role. Edited from the Settings page; slugs are OpenRouter model IDs.
+# Starting models for an API key (each key has its own copy, edited on the Settings page). OpenRouter model IDs.
 roles:
   brainstorm:
     model: anthropic/claude-sonnet-5.5

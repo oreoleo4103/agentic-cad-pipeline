@@ -26,28 +26,26 @@ class CadLoop:
 
     # ---------- job handlers ----------
     def run_job(self, ctx: JobContext) -> dict[str, Any]:
-        """Job kind `cad`. params: instruction?, overrides?{role:{...}}, regenerate_spec?"""
+        """Job kind `cad`. params: instruction?, regenerate_spec?, key (API key id; its models are used)"""
         p, part = ctx.job.project, ctx.job.part
         params = ctx.job.params
-        overrides = params.get("overrides") or {}
         instruction = (params.get("instruction") or "").strip()
 
         spec = self.repo.read_spec(p, part)
         if params.get("regenerate_spec") or not spec.strip() or TEMPLATE_MARKER in spec:
             self.repo.update_meta(p, part, status="spec")
             ctx.step("Spec: writing SPEC.md")
-            spec = self._write_spec(ctx, p, part, instruction, overrides.get("spec"))
+            spec = self._write_spec(ctx, p, part, instruction)
             instruction = ""  # already folded into the spec
 
         self.repo.update_meta(p, part, status="modeling")
-        max_iter = int(self.agents.models.role("coder", overrides.get("coder")).get("max_iterations", 4))
+        max_iter = int(self.agents.role("coder", ctx).get("max_iterations", 4))
         feedback = ""
         verdict: dict[str, Any] = {}
         for i in range(1, max_iter + 1):
             ctx.step(f"Coder: iteration {i}/{max_iter}")
             res, cfg = self.agents.chat(
-                "coder", self._coder_input(p, part, spec, instruction, feedback),
-                override=overrides.get("coder"), ctx=ctx, project=p, part=part)
+                "coder", self._coder_input(p, part, spec, instruction, feedback), ctx=ctx, project=p, part=part)
             self.repo.write_script(p, part, extract_code(res.text))
             iter_cost = res.cost
             models_used = {"coder": cfg["model"]}
@@ -67,7 +65,7 @@ class CadLoop:
             ctx.step(f"Reviewer: checking against SPEC ({i}/{max_iter})")
             rres, rcfg = self.agents.chat(
                 "reviewer", self._reviewer_input(p, part, spec, report, instruction),
-                override=overrides.get("reviewer"), json_mode=True, ctx=ctx, project=p, part=part)
+                json_mode=True, ctx=ctx, project=p, part=part)
             iter_cost += rres.cost
             models_used["reviewer"] = rcfg["model"]
             try:
@@ -112,7 +110,7 @@ class CadLoop:
         return {"ok": report.get("ok"), "iteration": n}
 
     # ---------- steps ----------
-    def _write_spec(self, ctx, p, part, instruction, override) -> str:
+    def _write_spec(self, ctx, p, part, instruction) -> str:
         meta = self.repo.read_meta(p, part)
         idea = None
         if meta.get("source_idea"):
@@ -144,7 +142,7 @@ class CadLoop:
         if refs:
             content += [{"type": "text", "text": "# Part reference images: " + ", ".join(f.name for f in refs)}]
             content += [image_part(f) for f in refs]
-        res, _ = self.agents.chat("spec", content, override=override, ctx=ctx, project=p, part=part)
+        res, _ = self.agents.chat("spec", content, ctx=ctx, project=p, part=part)
         spec_md = self._strip_fence(res.text)
         meta_json = self._trailing_json(spec_md)
         if meta_json:
@@ -208,6 +206,7 @@ class CadLoop:
     def _log_iter(self, p, part, n, models, verdict, cost, note, ctx) -> None:
         self.repo.append_history(p, part, {
             "iteration": n, "t": now(), "job": ctx.job.id, "models": models,
+            "key": self.agents.keys.name(self.agents.key_of(ctx)) if models else None,
             "verdict": verdict.get("verdict"), "summary": verdict.get("summary"),
             "issues": verdict.get("issues", []), "checks": verdict.get("checks", []),
             "cost_usd": round(cost, 6), "note": note,

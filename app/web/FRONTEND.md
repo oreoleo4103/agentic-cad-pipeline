@@ -69,8 +69,9 @@ Sections:
 
 **Purpose:** generate, browse and greenlight ideas for one project.
 
-- **Generate** button with an optional text field ("extra direction") and an optional per-run model
-  override → `POST /api/projects/{p}/ideas/generate {prompt, overrides}` → job.
+- **Generate** button with an optional text field ("extra direction") and, with more than one key, an
+  **API key** picker (default key preselected; shows that key's models) → `POST /api/projects/{p}/ideas/generate
+  {prompt, key}` → job.
 - **Idea cards** (`GET /api/projects/{p}/ideas`: my own ideas first, newest first, then generated ones by
   score): concept image if any
   (`/files/projects/{p}/ideas/{image}`), title, summary, score + reason, printed parts, extra parts, filament,
@@ -119,9 +120,9 @@ Data: `GET /api/projects/{p}/parts/{part}` returns
 
 ### Chat / run 📱
 - text box "change request" → `POST .../run {instruction}`
-- options: "rewrite spec" (`regenerate_spec: true`), per-role model override for this run
-  (`overrides: {coder: {model, reasoning_effort, max_iterations}, reviewer: {...}, spec: {...}}`;
-  model list from Settings endpoints)
+- **API key** picker when there is more than one key (`key: <id>`; the run uses that key's models for spec,
+  coder and reviewer; none → the default key). No per-run model settings.
+- option "rewrite spec" (`regenerate_spec: true`)
 - the first run on a new part has no instruction needed: the Spec agent writes SPEC.md if it's still the template
 - show the job's step/log live
 
@@ -175,20 +176,24 @@ no "printed" state on this page.
 
 ## 6. Settings
 
-**Purpose:** choose the model and settings per role; see spend.
+**Purpose:** manage OpenRouter API keys, each with its own model and settings per role; see spend.
 
-- `GET /api/settings/models` → `roles` (current config), `definitions` (label, required input/output,
-  default settings per role), `setting_choices` (allowed values for `reasoning_effort`, `quality`)
+- `GET /api/settings/keys` → `default` (key id), `keys[]` (`id`, `name`, `masked` = last 4 characters,
+  `default`, `roles` = that key's settings per role), `definitions` (label, required input/output, default
+  settings per role), `setting_choices` (allowed values for `reasoning_effort`, `quality`). The secret is never
+  sent to the browser.
+- **Add key** → `POST /api/settings/keys {name, key}`; starts with the default key's models.
+- per key: **Make default** → `POST /api/settings/keys/{id}/default`; **Rename or replace key** →
+  `PATCH /api/settings/keys/{id} {name, key?}`; **Remove** → `DELETE /api/settings/keys/{id}`.
 - per role: a **model dropdown** from `GET /api/settings/available-models/{role}` (already filtered to models
   that can do that role, e.g. vision for spec/reviewer, image output for concept_image), showing name,
   price in/out per 1M tokens, context length; searchable. "Refresh list" → `?refresh=true`.
 - per role: the extra settings from `definitions[role].settings` (temperature, runs, ideas_per_run, keep,
   quality, top_n, reasoning_effort, max_iterations) as appropriate inputs
-- **Save** → `PUT /api/settings/models {roles: {role: {model, ...}}}`. The backend writes
-  `app/agents/models.yaml`.
-- **Spend:** `GET /api/spend` → `local` (this month: total, calls, by role, by model) and `openrouter`
-  (`usage_monthly`, `limit`, `limit_remaining`, `limit_reset`) or `openrouter_error`
-- server health: `GET /api/health` (`has_api_key`)
+- **Save models** (per key) → `PATCH /api/settings/keys/{id} {roles: {role: {model, ...}}}`.
+- **Spend:** `GET /api/spend` → `local` (this month: total, calls, by role, by model, by key) and `keys[]`
+  (`name`, `openrouter`: `usage_monthly`, `limit`, `limit_remaining`, `limit_reset`, or `error`)
+- server health: `GET /api/health` (`api_keys` = number of keys)
 
 ## Other endpoints
 

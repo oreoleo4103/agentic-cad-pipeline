@@ -8,6 +8,7 @@ from .cad_loop import CadLoop
 from .config import Settings
 from .ideation import Ideation
 from .jobs import JobManager
+from .keys import Keys
 from .models_config import ModelCatalog, ModelsConfig
 from .openrouter import LLM, OpenRouterClient
 from .photos import Photos
@@ -17,15 +18,17 @@ from .spend import SpendLog
 
 
 class Services:
-    def __init__(self, settings: Settings | None = None, llm_factory: Callable[[], LLM] | None = None):
+    def __init__(self, settings: Settings | None = None, llm_factory: Callable[[str], LLM] | None = None):
         self.settings = s = settings or Settings()
         self.repo = Repo(s)
         self.models = ModelsConfig(s.models_file)
+        self.keys = Keys(s.keys_file, self.models, env_key=s.openrouter_api_key)
         self.spend = SpendLog(s.state_dir / "spend.jsonl")
-        self.llm_factory = llm_factory or (lambda: OpenRouterClient(s.openrouter_api_key, s.openrouter_base_url))
+        self.llm_factory = llm_factory or (lambda secret: OpenRouterClient(secret, s.openrouter_base_url))
+        # the model list is the same for every key; use the default one
         self.catalog = ModelCatalog(s.state_dir / "models_cache.json",
-                                    lambda: OpenRouterClient(s.openrouter_api_key, s.openrouter_base_url))
-        self.agents = Agents(self.llm_factory, self.models, s.prompts_dir, self.spend)
+                                    lambda: OpenRouterClient(self.keys.secret(), s.openrouter_base_url))
+        self.agents = Agents(self.llm_factory, self.keys, s.prompts_dir, self.spend)
         self.photos = Photos(self.repo)
         self.cad = CadLoop(s, self.repo, self.agents, self.photos)
         self.ideation = Ideation(self.repo, self.agents, self.photos)

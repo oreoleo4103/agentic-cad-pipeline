@@ -29,7 +29,7 @@ agentic-cad-pipeline/
     web/            # frontend (FRONTEND.md = spec; build output in dist/, gitignored)
     agents/         # models.yaml, prompts/<role>.md, templates/ (context.md, SPEC.md)
     deploy/         # systemd unit, env example, SETUP.md
-    .state/         # runtime: jobs.json, spend.jsonl, model list cache (gitignored)
+    .state/         # runtime: keys.yaml (secret), jobs.json, spend.jsonl, model list cache (gitignored)
   projects/         # my stuff
     <project>/
       context.md
@@ -67,14 +67,19 @@ State lives in `part.yaml` in the part folder. There is no database; the API sca
 
 ## Model access
 
-- **OpenRouter only.** One API key, OpenAI-compatible API, every model selectable per role.
+- **OpenRouter only.** OpenAI-compatible API, every model selectable per role.
 - **No agent harness.** Each role is a direct chat-completions call (`/api/v1/chat/completions`);
   concept images use `/api/v1/images`. The Coder returns the complete `part.py`; the loop runs it and feeds
   errors and review issues back. No OpenCode needed, so fewer moving parts.
 - **Cost** comes from `usage.cost` in every response and is logged per call (`app/.state/spend.jsonl`),
   per iteration (`history.jsonl`) and per part (`part.yaml`). Account totals from `/api/v1/key`.
-- **Model settings:** `app/agents/models.yaml`, edited from the Settings page, versioned in git.
-  Any role's model can be overridden per run.
+- **API keys:** several OpenRouter keys, each with its own model and settings per role, managed on the
+  Settings page and stored in `app/.state/keys.yaml` (gitignored, mode 600; the browser only sees the last 4
+  characters). One key is the default. Ideas and CAD runs can pick a key; the job stores it, and every call
+  in that run uses that key and its models. No per-run model tweaks. Other jobs (concept image on demand)
+  use the default key.
+- **Starting models:** `app/agents/models.yaml` (versioned) gives a key's models when there is no default
+  key to copy from. On first start an `OPENROUTER_API_KEY` from the environment is imported as the key "main".
 
 ### Roles
 
@@ -171,13 +176,14 @@ One responsive site (not separate mobile/desktop sites). Detailed per-page spec 
 - `SPEC.md` (editable) and parameter table (editable, "rebuild" without LLM)
 - Iteration timeline: version, model, thumbnail, reviewer verdict, cost; diff and rollback
 - Review: reviewer notes, measurements vs. spec, printability flags
-- Chat box for changes, with per-job model override
+- Chat box for changes, with an API key picker (that key's models are used)
 - Actions: approve → queue, mark printed, download STL/STEP/3MF, cost so far
 
 Mobile shows header, renders, verdict, chat and approve. 3D viewer, parameter editing and diffs
 are desktop-only.
 
-**Settings page:** model dropdown + extra settings per role. Model lists come from OpenRouter
+**Settings page:** API keys (add, rename/replace, default, remove), and per key a model dropdown + extra
+settings per role. Model lists come from OpenRouter
 (`/api/v1/models`, `/api/v1/images/models`), refreshed daily, with prices, filtered by what the role
 needs (e.g. vision for Reviewer). Shows monthly spend vs. the OpenRouter limit.
 
@@ -187,4 +193,5 @@ needs (e.g. vision for Reviewer). Shows monthly spend vs. the OpenRouter limit.
 - App as a systemd service or Docker container.
 - `tailscale serve` for tailnet-only HTTPS. No public exposure.
 - One CAD job at a time (renders are CPU-bound on this machine).
-- OpenRouter key in an env file, not in git. Monthly spend limit set on OpenRouter.
+- OpenRouter keys in `app/.state/keys.yaml`, not in git (the first one may come from the env file).
+  Monthly spend limit set on OpenRouter per key.

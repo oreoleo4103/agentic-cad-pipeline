@@ -30,11 +30,10 @@ class Ideation:
         self.repo, self.agents, self.photos = repo, agents, photos
 
     def run_job(self, ctx: JobContext) -> dict[str, Any]:
-        """Job kind `ideas`. params: prompt? (extra direction), overrides?"""
+        """Job kind `ideas`. params: prompt? (extra direction), key (API key id; its models are used)"""
         p = ctx.job.project
-        overrides = ctx.job.params.get("overrides") or {}
         extra = (ctx.job.params.get("prompt") or "").strip()
-        bcfg = self.agents.models.role("brainstorm", overrides.get("brainstorm"))
+        bcfg = self.agents.role("brainstorm", ctx)
         base = self._base_context(p)
         photos = self.photos.content_parts(p)  # labelled caption + image pairs
 
@@ -47,8 +46,7 @@ class Ideation:
             if photos:
                 content += [{"type": "text", "text": "# Project photos (each label + description, then the photo)"}]
                 content += photos
-            res, _ = self.agents.chat("brainstorm", content if photos else text,
-                                      override=overrides.get("brainstorm"), ctx=ctx, project=p)
+            res, _ = self.agents.chat("brainstorm", content if photos else text, ctx=ctx, project=p)
             try:
                 ideas = extract_json(res.text)
                 raw += ideas if isinstance(ideas, list) else ideas.get("ideas", [])
@@ -58,12 +56,12 @@ class Ideation:
         if not raw:
             raise RuntimeError("no ideas generated")
         ctx.step(f"Filter: {len(raw)} candidates")
-        fcfg = self.agents.models.role("idea_filter", overrides.get("idea_filter"))
+        fcfg = self.agents.role("idea_filter", ctx)
         res, _ = self.agents.chat(
             "idea_filter",
             f"{base}\n\n# Candidates\n```json\n{json.dumps(raw, indent=1)}\n```\n\n"
             f"Keep at most {fcfg.get('keep', 8)}. Reply with a JSON array.",
-            override=overrides.get("idea_filter"), json_mode=False, ctx=ctx, project=p)
+            json_mode=False, ctx=ctx, project=p)
         kept = extract_json(res.text)
         kept = kept if isinstance(kept, list) else kept.get("ideas", [])
 
@@ -80,13 +78,12 @@ class Ideation:
             self.repo.write_idea(p, rec)
             saved.append(rec)
 
-        icfg = self.agents.models.role("concept_image", overrides.get("concept_image"))
+        icfg = self.agents.role("concept_image", ctx)
         top = sorted(saved, key=lambda r: -(r.get("score") or 0))[: int(icfg.get("top_n", 3))]
         for rec in top:
             ctx.step(f"Concept image: {rec['title']}")
             try:
-                img = self.agents.image(self._image_prompt(rec), override=overrides.get("concept_image"),
-                                        ctx=ctx, project=p)
+                img = self.agents.image(self._image_prompt(rec), ctx=ctx, project=p)
                 ext = "jpg" if "jpeg" in img.media_type else img.media_type.split("/")[-1]
                 fname = f"{rec['id']}.{ext}"
                 (self.repo.ideas_dir(p) / fname).write_bytes(img.data)
