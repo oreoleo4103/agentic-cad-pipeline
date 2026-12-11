@@ -159,8 +159,10 @@ class MistralClient:
         urls += re.findall(r"!\[[^\]]*\]\((https://[^)\s]+)\)", said)
         for url in [u for u in urls if isinstance(u, str) and u.startswith("https://")]:
             r = httpx.get(url, timeout=120, follow_redirects=True)  # no Authorization: the URL is signed
-            if r.status_code < 400 and r.headers.get("content-type", "").startswith("image/"):
-                return r.content, r.headers["content-type"].split(";")[0]
+            # the storage host sends application/octet-stream, so go by the file's first bytes
+            mime = _image_type(r.content) if r.status_code < 400 else None
+            if mime:
+                return r.content, mime
         said = re.sub(r"[?][^)\s]*", "", said)  # drop URL signatures from the error
         raise LLMError(f"Mistral returned no image: {said[:300] or 'empty reply'}")
 
@@ -197,3 +199,13 @@ def _text(content: Any) -> str:
     if isinstance(content, list):
         return "".join(c.get("text", "") for c in content if isinstance(c, dict) and c.get("type") == "text")
     return ""
+
+
+def _image_type(data: bytes) -> str | None:
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None

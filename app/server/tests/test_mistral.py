@@ -150,11 +150,11 @@ def test_mistral_image_as_signed_url(prices, monkeypatch):
 
     def fake_get(u, **kw):
         fetched.append((u, kw))
-        return httpx.Response(200, content=b"jpegbytes", headers={"content-type": "image/jpeg"})
+        return httpx.Response(200, content=b"\xff\xd8\xff\xe0jpeg", headers={"content-type": "application/octet-stream"})
 
     monkeypatch.setattr("cadpipe.mistral.httpx.get", fake_get)
     c = MistralClient(MISTRAL_KEY, prices, transport=httpx.MockTransport(handler))
     img = c.image("mistral-medium-latest", "a comb")
-    assert img.data == b"jpegbytes" and img.media_type == "image/jpeg"
+    assert img.data == b"\xff\xd8\xff\xe0jpeg" and img.media_type == "image/jpeg"
     assert fetched[0][0] == url and "headers" not in fetched[0][1]  # the API key isn't sent to the storage host
     assert img.cost > prices.image
