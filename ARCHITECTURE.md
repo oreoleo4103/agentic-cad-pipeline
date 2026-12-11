@@ -81,8 +81,8 @@ State lives in `part.yaml` in the part folder. There is no database; the API sca
   keys, and a model + settings per role. Several profiles can share a key. Both are managed on the Settings
   page and stored in `app/.state/keys.yaml` (gitignored, mode 600; the browser only sees the last 4
   characters of a key). One profile is the default. Ideas and CAD runs can pick a profile; the job stores it,
-  and every call in that run uses that profile's key and models. No per-run model tweaks. Other jobs
-  (concept image on demand) use the default profile.
+  and every call in that run uses that profile's key and models. No per-run model tweaks. Concept images
+  on demand use the profile picked on the Ideas page.
 - **Starting models:** `app/agents/models.yaml` (versioned) gives the starting models per provider; a new
   profile copies the default one if it uses the same provider. On first start an `OPENROUTER_API_KEY` from the environment is imported as the key
   "main" with a profile "Default".

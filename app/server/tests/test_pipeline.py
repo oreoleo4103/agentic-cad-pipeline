@@ -166,6 +166,19 @@ def test_profiles_pick_key_and_models(root):
     assert clients["sk-side-9999"].calls == [("spec", "cheap/spec"), ("coder", "cheap/coder"),
                                              ("reviewer", "cheap/reviewer")]
     assert c.get("/api/projects/p/parts/x").json()["history"][-1]["profile"] == "Cheap tests"
+    # image jobs on the Ideas page run on the picked profile too, not always the default
+    c.patch("/api/settings/profiles/cheap-tests", json={"roles": {"image_brief": {"model": "cheap/brief"},
+                                                                  "concept_image": {"model": "cheap/img"}}})
+    r = c.post("/api/projects/p/ideas", json={"title": "Hook", "generate_image": True, "profile": "cheap-tests"})
+    assert r.json()["job"]["params"]["profile"] == "cheap-tests"
+    _wait(svc)
+    idea = r.json()["idea"]["id"]
+    job = c.post(f"/api/projects/p/ideas/{idea}/image", json={"rebrief": True, "profile": "cheap-tests"}).json()
+    assert job["params"]["profile"] == "cheap-tests"
+    _wait(svc)
+    assert clients["sk-side-9999"].calls[-2:] == [("image_brief", "cheap/brief"), ("concept_image", "cheap/img")]
+    assert c.post(f"/api/projects/p/ideas/{idea}/image").json()["params"]["profile"] == "default"  # no body
+    _wait(svc)
     spend = c.get("/api/spend").json()
     assert spend["local"]["by_profile"]["cheap-tests"] > 0 and {k["id"] for k in spend["keys"]} == {"main", "side"}
 

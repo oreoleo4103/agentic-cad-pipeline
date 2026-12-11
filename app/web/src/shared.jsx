@@ -353,11 +353,14 @@ export function roleValues(values) {
   return roles;
 }
 // Which profile (API key + model per role) a run uses. Hidden with only one profile.
-export function ProfilePick({ roles }) {
+// Uncontrolled inside a form (field "profile"), or controlled with value + onChange (null = default).
+export function ProfilePick({ roles, value, onChange }) {
   const { rev } = useApp(),
     state = useData("/api/settings/profiles", rev),
     profiles = state.data?.profiles || [],
-    [picked, pick] = useState(null);
+    [own, setOwn] = useState(null),
+    picked = onChange ? value : own,
+    pick = onChange || setOwn;
   if (profiles.length < 2) return null;
   const current =
     profiles.find((x) => x.id === picked) || profiles.find((x) => x.default);

@@ -69,8 +69,10 @@ Sections:
 
 **Purpose:** generate, browse and greenlight ideas for one project.
 
-- **Generate** button with an optional text field ("extra direction") and, with more than one profile, a
-  **Profile** picker (default preselected; shows its key and models) → `POST /api/projects/{p}/ideas/generate
+- **Profile** bar at the top (only with more than one profile; default preselected; shows its key and the
+  Brainstorm / Idea filter / Image brief / Concept image models). It applies to every job started on this page:
+  generating ideas, noting an idea with an image, and all image actions (each sends `profile`).
+- **Generate** button with an optional text field ("extra direction") → `POST /api/projects/{p}/ideas/generate
   {prompt, profile}` → job.
 - **Idea cards** (`GET /api/projects/{p}/ideas`: my own ideas first, newest first, then generated ones by
   score): concept image if any
@@ -84,7 +86,7 @@ Sections:
   - **Greenlight** (optional part name) → `POST .../ideas/{id}/greenlight {part_name}` → returns the new
     part; offer "open part" / "start CAD now".
   - **Reject** → `POST .../ideas/{id}/reject`
-  - **Generate image** (for cards without one) → `POST .../ideas/{id}/image` → job
+  - **Generate image** (for cards without one) → `POST .../ideas/{id}/image {profile}` → job
   - **Regenerate image** (`new` cards with an image) → same call; replaces the image and reuses the stored
     brief. Editing an idea clears the brief, so the new image follows the edited title/notes. Image URLs carry
     `?v={image_rev}` so the browser shows the new file.
@@ -94,7 +96,7 @@ Sections:
     fields stay; the stored image brief is dropped so a regenerated image follows the edited text.
 - **Note an idea** 📱: write down an idea of my own, e.g. one a generated idea sparked. Dialog: title,
   notes (optional, the image brief is written from them), "Generate a concept image" checkbox →
-  `POST /api/projects/{p}/ideas {title, summary, generate_image}` → `{idea, job}` (track the job if any).
+  `POST /api/projects/{p}/ideas {title, summary, generate_image, profile}` → `{idea, job}` (track the job if any).
   Stored as an idea card (`source: manual`, chip "Your idea"), **not** in the project context; it
   greenlights / rejects like any other idea.
 

@@ -65,6 +65,7 @@ class NewIdea(BaseModel):
     title: str
     summary: str = ""
     generate_image: bool = False
+    profile: str | None = None  # for the image; default profile if empty
 
 
 class IdeaPatch(BaseModel):
@@ -75,6 +76,7 @@ class IdeaPatch(BaseModel):
 
 class IdeaImage(BaseModel):
     rebrief: bool = False  # write a new image brief first instead of reusing the stored one
+    profile: str | None = None  # default profile if empty
 
 
 class Greenlight(BaseModel):
@@ -178,7 +180,8 @@ def create_app(services: Services | None = None) -> FastAPI:
     @app.post("/api/projects/{project}/ideas")
     def note_idea(project: str, body: NewIdea):
         rec = svc.ideation.note(project, body.title, body.summary)
-        job = asdict(jobs.submit("idea_image", project, None, idea_id=rec["id"], profile=svc.keys.resolve())) \
+        job = asdict(jobs.submit("idea_image", project, None, idea_id=rec["id"],
+                                 profile=svc.keys.resolve(body.profile))) \
             if body.generate_image else None
         return {"idea": rec, "job": job}
 
@@ -203,7 +206,8 @@ def create_app(services: Services | None = None) -> FastAPI:
     @app.post("/api/projects/{project}/ideas/{idea_id}/image")
     def idea_image(project: str, idea_id: str, body: IdeaImage | None = None):
         repo.read_idea(project, idea_id)
-        return asdict(jobs.submit("idea_image", project, None, idea_id=idea_id, profile=svc.keys.resolve(),
+        return asdict(jobs.submit("idea_image", project, None, idea_id=idea_id,
+                                  profile=svc.keys.resolve(body.profile if body else None),
                                   rebrief=bool(body and body.rebrief)))
 
     # ---------- parts ----------
