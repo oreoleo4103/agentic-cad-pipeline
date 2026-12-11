@@ -343,7 +343,7 @@ def test_own_idea(svc, fake_llm):
     # the edit dropped the old brief, so a new one was written from the new text and went to the image model
     brief_in = fake_llm.user_content["image_brief"][-1][0]["text"]
     assert "Matte black, two prongs." in brief_in and "Like the comb idea" not in brief_in
-    assert prompts[-1] == after["image_brief"] and after["image_brief"].startswith("A light grey")
+    assert after["image_brief"] in prompts[-1] and after["image_brief"].startswith("Part: cable comb")
     assert after["image"] == before["image"] and after["image_rev"] == before["image_rev"] + 1
     assert sorted(p.name for p in svc.repo.ideas_dir("desk").glob(own["id"] + ".*")) == \
         [own["id"] + ".png", own["id"] + ".yaml"]
@@ -412,7 +412,11 @@ def test_image_brief_between_idea_and_image(svc, fake_llm):
     images = [x for x in content if x.get("type") == "image_url"]
     labels = " ".join(x["text"] for x in content if x.get("type") == "text")
     assert len(images) == 1 and "Black monitor-arm pole" in labels and "Unrelated shelf" not in labels.split("# Photos")[-1]
-    assert rec["image_brief"] and fake_llm.image_prompts[-1].startswith(rec["image_brief"])
+    assert rec["image_brief"] and rec["image_brief"] in fake_llm.image_prompts[-1]
+    # the Size line comes back as the last thing the image model reads
+    assert fake_llm.image_prompts[-1].rstrip().endswith("whatever else this prompt or the reference images suggest.")
+    assert "Hard rule: the part is exactly 60 mm wide × 15 mm deep × 25 mm tall (shorter than the mug" \
+        in fake_llm.image_prompts[-1]
     # the image model gets the same photo as a reference, with a note on how to use it
     assert len(fake_llm.image_refs[-1]) == 1 and fake_llm.image_refs[-1][0].startswith("data:image/")
     assert "IMG-1: Black monitor-arm pole" in fake_llm.image_prompts[-1].split(rec["image_brief"])[1]
@@ -432,19 +436,19 @@ def test_image_brief_between_idea_and_image(svc, fake_llm):
     n = len(fake_llm.user_content["image_brief"])
     c.post(f"/api/projects/desk/ideas/{own['id']}/image")
     _wait(svc)
-    assert len(fake_llm.user_content["image_brief"]) == n and fake_llm.image_prompts[-1].startswith(rec["image_brief"])
+    assert len(fake_llm.user_content["image_brief"]) == n and rec["image_brief"] in fake_llm.image_prompts[-1]
 
     # LK edits the brief by hand -> used as is
     c.patch(f"/api/projects/desk/ideas/{own['id']}", json={"image_brief": "A red hook on a black pole."})
     c.post(f"/api/projects/desk/ideas/{own['id']}/image")
     _wait(svc)
-    assert fake_llm.image_prompts[-1].startswith("A red hook on a black pole.") and len(fake_llm.user_content["image_brief"]) == n
+    assert "A red hook on a black pole." in fake_llm.image_prompts[-1] and len(fake_llm.user_content["image_brief"]) == n
 
     # rebrief -> a fresh brief replaces the hand-written one
     c.post(f"/api/projects/desk/ideas/{own['id']}/image", json={"rebrief": True})
     _wait(svc)
     assert len(fake_llm.user_content["image_brief"]) == n + 1
-    assert fake_llm.image_prompts[-1].startswith("A light grey")
+    assert "Part: cable comb" in fake_llm.image_prompts[-1]
 
     # a failing brief call doesn't block the image: it keeps the last brief, or without one uses the idea text
     c.patch(f"/api/projects/desk/ideas/{own['id']}", json={"image_brief": ""})

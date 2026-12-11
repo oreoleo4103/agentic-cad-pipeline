@@ -74,7 +74,9 @@ class FakeLLM:
                                 "structure_notes": "fine", "effort": "S", "image_prompt": "a comb"}])
         elif "You write the image brief" in system:
             role = "image_brief"
-            text = "A light grey matte PETG cable comb with 5 slots, clipped to the desk edge."
+            text = ("Part: cable comb\nPlacement: clipped to the desk edge\n"
+                    "Size: 60 mm wide × 15 mm deep × 25 mm tall\nShape: flat bar with slots\nFeatures: 5 slots\n"
+                    "Colour: matte light grey PETG\nScale check: shorter than the mug, a third of the keyboard's depth")
         elif "You filter" in system:
             role = "idea_filter"
             text = "```json\n" + json.dumps([{"title": "Cable comb", "summary": "Keeps cables tidy.",

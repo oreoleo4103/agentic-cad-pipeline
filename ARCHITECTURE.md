@@ -149,15 +149,14 @@ Reviewer gets those photos (max 4) to judge fit and look, never to measure.
    (printed only / printed + one bought part / fix an annoyance).
 2. Idea filter against: P1S bed, single filament per part (multi-color = multi-part), `filaments.md`,
    parts listed in `context.md`.
-3. Concept images for the top few only. Before each image, the **Image brief** stage writes the prompt: the
-   image model sees no photos and no project, so the brief spells out shape, part counts, proportions from the
-   sizes, the real filament colour, where and how it attaches (described from the photos, which the brief model
-   gets as images: the ones the idea or the context names as IMG-n, or the project's newest 4 if none are
-   named), a viewpoint, and what to leave out. Without a photo of the spot it uses a plain background rather
-   than inventing one. The brief is stored on the idea
-   (`image_brief`), shown and editable on the card, and reused when the image is regenerated ("New brief +
-   image" writes a fresh one; editing the idea text clears it). If the brief call fails, the image is drawn
-   from the idea text as before.
+3. Concept images for the top few only. Before each image, the **Image brief** stage writes a short,
+   dimensional brief in fixed lines (Part, Placement, Size in mm, Shape, Features, Colour, Scale check against
+   two visible objects; Setting only when no photo shows the spot). It looks at the photos the idea or the
+   context names as IMG-n, or the project's newest 4. Estimated sizes are marked "(est.)" so LK can correct
+   them. The image prompt is the brief, then the note on the reference photos, then the Size and Scale check
+   lines repeated as a hard rule, so the size wins. The brief is stored on the idea (`image_brief`), shown and
+   editable on the card, and reused when the image is regenerated ("New brief + image" writes a fresh one;
+   editing the idea text clears it). If the brief call fails, the image is drawn from the idea text.
 4. Curated cards in the UI. Greenlight → creates a part with a draft spec, concept image and
    proposed orientation.
 5. My own ideas: I can note an idea by hand (e.g. one a generated card sparked). It is an idea card like

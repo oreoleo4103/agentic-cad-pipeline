@@ -9,6 +9,7 @@ Ideas are stored as projects/<project>/ideas/<id>.yaml (+ <id>.png). Status: new
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import uuid
 from typing import Any
@@ -107,7 +108,8 @@ class Ideation:
             except Exception as e:  # noqa: BLE001  the image still works from the idea text alone
                 ctx.log(f"Image brief failed for {rec['id']}, using the idea text: {e}")
         ctx.step(f"Concept image: {rec['title']}")
-        prompt = rec.get("image_brief") or self._image_prompt(rec)
+        brief = rec.get("image_brief")
+        prompt = f"Realistic photo of one 3D-printed part:\n{brief}" if brief else self._image_prompt(rec)
         parts = self._idea_photos(p, rec)[1]
         refs = [x["image_url"]["url"] for x in parts if x.get("type") == "image_url"]
         if refs:  # LK's real room: the image model draws the part into it
@@ -116,6 +118,7 @@ class Ideation:
                        "Put the part into that real scene where the description says, matching the photo's "
                        "perspective, light and colours; keep everything else as it is in the photo. A drawing "
                        "among them only explains a shape: don't copy the paper into the image.")
+        prompt += self._size_rule(brief or "")
         img = self.agents.image(prompt, references=refs or None, ctx=ctx, project=p)
         fname = f"{rec['id']}.{'jpg' if 'jpeg' in img.media_type else img.media_type.split('/')[-1]}"
         d = self.repo.ideas_dir(p)
@@ -236,6 +239,19 @@ class Ideation:
         if named:
             return named, self.photos.content_parts(p, limit=4, prefer=named, only=named)
         return [], self.photos.content_parts(p, limit=4)
+
+    @staticmethod
+    def _size_rule(brief: str) -> str:
+        """The brief's Size (and Scale check) line repeated as a hard rule at the end of the image prompt, so the
+        size LK can correct in one place wins over everything else."""
+        line = lambda name: next((m.group(1).strip() for m in  # noqa: E731
+                                  [re.match(rf"\s*{name}\s*:\s*(.+)", x, re.I) for x in brief.splitlines()] if m), "")
+        size, scale = line("size"), line("scale check")
+        if not size:
+            return ""
+        return (f"\n\nHard rule: the part is exactly {size}" + (f" ({scale})" if scale else "") +
+                ". Draw it at that size relative to everything around it; never larger or smaller, whatever else "
+                "this prompt or the reference images suggest.")
 
     @staticmethod
     def _image_prompt(rec: dict[str, Any]) -> str:
