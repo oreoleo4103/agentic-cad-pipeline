@@ -144,8 +144,10 @@ Reviewer gets those photos (max 4) to judge fit and look, never to measure.
    parts listed in `context.md`.
 3. Concept images for the top few only. Before each image, the **Image brief** stage writes the prompt: the
    image model sees no photos and no project, so the brief spells out shape, part counts, proportions from the
-   sizes, the real filament colour, where and how it attaches (described from the photos the idea names, which
-   the brief model gets as images), a viewpoint, and what to leave out. The brief is stored on the idea
+   sizes, the real filament colour, where and how it attaches (described from the photos, which the brief model
+   gets as images: the ones the idea or the context names as IMG-n, or the project's newest 4 if none are
+   named), a viewpoint, and what to leave out. Without a photo of the spot it uses a plain background rather
+   than inventing one. The brief is stored on the idea
    (`image_brief`), shown and editable on the card, and reused when the image is regenerated ("New brief +
    image" writes a fresh one; editing the idea text clears it). If the brief call fails, the image is drawn
    from the idea text as before.

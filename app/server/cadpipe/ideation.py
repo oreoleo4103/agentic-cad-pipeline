@@ -119,7 +119,8 @@ class Ideation:
         return fname
 
     def _brief(self, ctx: JobContext, p: str, rec: dict[str, Any]) -> str:
-        """One light call: idea + filament colour + named photos -> a precise prompt for the image model."""
+        """One light call: idea + filament colour + photos -> a precise prompt for the image model. Photos named
+        as IMG-n in the idea or the context go in alone; with none named, the project photos (newest 4)."""
         idea = {k: rec.get(k) for k in ("title", "summary", "printed_parts", "extra_parts", "filament",
                                          "orientation", "structure_notes") if rec.get(k)}
         filament = next((f"{f['name']} {f['notes']}".strip() for f in self.repo.filaments()
@@ -134,9 +135,16 @@ class Ideation:
                 f"# Project context\n{context}\n\n"
                 + (f"{t}\n\n" if (t := self.photos.context_text(p)) else ""))
         content: list[dict[str, Any]] = [{"type": "text", "text": text}]
-        if named:  # only the photos this idea is about: the image must match that spot
-            content.append({"type": "text", "text": "# Photos this idea refers to (label + description, then photo)"})
-            content += self.photos.content_parts(p, limit=4, prefer=named, only=named)
+        if named:  # the idea or the context names photos: exactly those, the image must match that spot
+            parts = self.photos.content_parts(p, limit=4, prefer=named, only=named)
+            head = ("# Photos the idea or the context refers to (label + description, then photo). "
+                    "The part goes into the place shown here.")
+        else:  # nothing named: the project's photos, so the setting comes from what LK's room really looks like
+            parts = self.photos.content_parts(p, limit=4)
+            head = ("# Project photos (label + description, then photo). The idea names none of them: find the spot "
+                    "the idea is about in them; a photo that doesn't show it is only there for the room's look.")
+        if parts:
+            content += [{"type": "text", "text": head}] + parts
         res, _ = self.agents.chat("image_brief", content, ctx=ctx, project=p)
         brief = res.text.strip().strip("`").strip()
         return brief[:2000]

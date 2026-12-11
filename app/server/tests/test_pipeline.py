@@ -399,6 +399,17 @@ def test_image_brief_between_idea_and_image(svc, fake_llm):
     assert len(images) == 1 and "Black monitor-arm pole" in labels and "Unrelated shelf" not in labels.split("# Photos")[-1]
     assert rec["image_brief"] and fake_llm.image_prompts[-1] == rec["image_brief"]
 
+    # an idea that names no photo: the brief model gets the project photos to find the spot itself
+    other = c.post("/api/projects/desk/ideas", json={"title": "Cover for the monitor holder",
+                                                    "generate_image": True}).json()["idea"]
+    _wait(svc)
+    content = fake_llm.user_content["image_brief"][-1]
+    labels = " ".join(x["text"] for x in content if x.get("type") == "text")
+    assert "names none of them" in labels
+    assert len([x for x in content if x.get("type") == "image_url"]) == 2
+    assert "Black monitor-arm pole" in labels.split("# Project photos")[-1] and "Unrelated shelf" in labels
+    assert other["id"] != own["id"]
+
     # regenerate reuses the stored brief: no second brief call
     n = len(fake_llm.user_content["image_brief"])
     c.post(f"/api/projects/desk/ideas/{own['id']}/image")
