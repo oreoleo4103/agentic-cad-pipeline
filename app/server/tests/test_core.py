@@ -43,22 +43,24 @@ def test_filaments_and_slugs(svc):
         svc.repo.require_filament("ABS-black")
 
 
-def test_keys_roles(root):
+def test_profile_roles(root):
     from cadpipe.keys import Keys
 
     mc = ModelsConfig(root / "app" / "agents" / "models.yaml")
     keys = Keys(root / "app" / ".state" / "keys.yaml", mc)
     with pytest.raises(Invalid):
-        keys.role("coder")  # no key yet
-    k = keys.add("Main", "sk-1")
+        keys.role("coder")  # nothing set up yet
+    keys.add_key("Main", "sk-1")  # first key also creates the profile "Default"
     assert keys.role("coder")["model"] == mc.load()["coder"]["model"]  # starts from models.yaml
-    keys.update(k["id"], roles={"coder": {"model": "x/y", "max_iterations": 2}})
+    keys.update_profile("default", roles={"coder": {"model": "x/y", "max_iterations": 2}})
     assert keys.role("coder")["model"] == "x/y" and keys.role("coder")["max_iterations"] == 2
     assert keys.role("spec")["model"] == mc.load()["spec"]["model"]
     with pytest.raises(Invalid):
-        keys.update(k["id"], roles={"coder": {"reasoning_effort": "extreme"}})
+        keys.update_profile("default", roles={"coder": {"reasoning_effort": "extreme"}})
     with pytest.raises(Invalid):
-        keys.update(k["id"], roles={"coder": {"temperature": 1}})
+        keys.update_profile("default", roles={"coder": {"temperature": 1}})
+    with pytest.raises(NotFound):
+        keys.add_profile("Other", "no-such-key")
 
 
 def test_safe_path(svc):

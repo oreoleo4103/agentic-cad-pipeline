@@ -342,29 +342,36 @@ export function roleValues(values) {
   }
   return roles;
 }
-// Which API key a run uses. Each key has its own model per role (Settings). Hidden with only one key.
-export function KeyPick({ roles }) {
+// Which profile (API key + model per role) a run uses. Hidden with only one profile.
+export function ProfilePick({ roles }) {
   const { rev } = useApp(),
-    state = useData("/api/settings/keys", rev),
-    keys = state.data?.keys || [],
+    state = useData("/api/settings/profiles", rev),
+    profiles = state.data?.profiles || [],
     [picked, pick] = useState(null);
-  if (keys.length < 2) return null;
-  const current = keys.find((k) => k.id === picked) || keys.find((k) => k.default);
+  if (profiles.length < 2) return null;
+  const current =
+    profiles.find((x) => x.id === picked) || profiles.find((x) => x.default);
   return (
     <label>
-      API key
-      <select name="key" onChange={(e) => pick(e.currentTarget.value)}>
-        {keys.map((k) => (
-          <option value={k.id} selected={k.id === current?.id}>
-            {k.name}
-            {k.default ? " (default)" : ""}
+      Profile
+      <select name="profile" onChange={(e) => pick(e.currentTarget.value)}>
+        {profiles.map((x) => (
+          <option value={x.id} selected={x.id === current?.id}>
+            {x.name}
+            {x.default ? " (default)" : ""}
           </option>
         ))}
       </select>
       {current && (
         <small>
+          Key {current.key_name || "—"} ·{" "}
           {roles
-            .map((r) => state.data.definitions[r].label + ": " + (current.roles[r]?.model || "—"))
+            .map(
+              (r) =>
+                state.data.definitions[r].label +
+                ": " +
+                (current.roles[r]?.model || "—"),
+            )
             .join(" · ")}
         </small>
       )}

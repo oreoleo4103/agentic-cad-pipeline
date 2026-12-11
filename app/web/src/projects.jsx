@@ -15,7 +15,7 @@ import {
   usd,
   Editor,
   Action,
-  KeyPick,
+  ProfilePick,
   JobPanel,
   active,
   Icon,
@@ -246,7 +246,7 @@ function Ideas({ p, project }) {
             track(
               await api(root + "/generate", "POST", {
                 prompt: v.prompt,
-                key: v.key || null,
+                profile: v.profile || null,
               }),
             )
           }
@@ -258,7 +258,7 @@ function Ideas({ p, project }) {
               placeholder="Optional constraints or focus"
             />
           </label>
-          <KeyPick roles={["brainstorm", "idea_filter", "concept_image"]} />
+          <ProfilePick roles={["brainstorm", "idea_filter", "concept_image"]} />
         </Form>
       </section>
       <JobPanel job={job} />

@@ -30,7 +30,7 @@ class Ideation:
         self.repo, self.agents, self.photos = repo, agents, photos
 
     def run_job(self, ctx: JobContext) -> dict[str, Any]:
-        """Job kind `ideas`. params: prompt? (extra direction), key (API key id; its models are used)"""
+        """Job kind `ideas`. params: prompt? (extra direction), profile (API key + model per role)"""
         p = ctx.job.project
         extra = (ctx.job.params.get("prompt") or "").strip()
         bcfg = self.agents.role("brainstorm", ctx)

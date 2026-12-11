@@ -29,7 +29,7 @@ agentic-cad-pipeline/
     web/            # frontend (FRONTEND.md = spec; build output in dist/, gitignored)
     agents/         # models.yaml, prompts/<role>.md, templates/ (context.md, SPEC.md)
     deploy/         # systemd unit, env example, SETUP.md
-    .state/         # runtime: keys.yaml (secret), jobs.json, spend.jsonl, model list cache (gitignored)
+    .state/         # runtime: keys.yaml (keys + profiles, secret), jobs.json, spend.jsonl, model list cache (gitignored)
   projects/         # my stuff
     <project>/
       context.md
@@ -73,13 +73,15 @@ State lives in `part.yaml` in the part folder. There is no database; the API sca
   errors and review issues back. No OpenCode needed, so fewer moving parts.
 - **Cost** comes from `usage.cost` in every response and is logged per call (`app/.state/spend.jsonl`),
   per iteration (`history.jsonl`) and per part (`part.yaml`). Account totals from `/api/v1/key`.
-- **API keys:** several OpenRouter keys, each with its own model and settings per role, managed on the
-  Settings page and stored in `app/.state/keys.yaml` (gitignored, mode 600; the browser only sees the last 4
-  characters). One key is the default. Ideas and CAD runs can pick a key; the job stores it, and every call
-  in that run uses that key and its models. No per-run model tweaks. Other jobs (concept image on demand)
-  use the default key.
-- **Starting models:** `app/agents/models.yaml` (versioned) gives a key's models when there is no default
-  key to copy from. On first start an `OPENROUTER_API_KEY` from the environment is imported as the key "main".
+- **API keys and profiles:** several OpenRouter keys (name + secret). A **profile** is a name, one of those
+  keys, and a model + settings per role. Several profiles can share a key. Both are managed on the Settings
+  page and stored in `app/.state/keys.yaml` (gitignored, mode 600; the browser only sees the last 4
+  characters of a key). One profile is the default. Ideas and CAD runs can pick a profile; the job stores it,
+  and every call in that run uses that profile's key and models. No per-run model tweaks. Other jobs
+  (concept image on demand) use the default profile.
+- **Starting models:** `app/agents/models.yaml` (versioned) gives the first profile's models; a new profile
+  copies the default one. On first start an `OPENROUTER_API_KEY` from the environment is imported as the key
+  "main" with a profile "Default".
 
 ### Roles
 
@@ -176,14 +178,14 @@ One responsive site (not separate mobile/desktop sites). Detailed per-page spec 
 - `SPEC.md` (editable) and parameter table (editable, "rebuild" without LLM)
 - Iteration timeline: version, model, thumbnail, reviewer verdict, cost; diff and rollback
 - Review: reviewer notes, measurements vs. spec, printability flags
-- Chat box for changes, with an API key picker (that key's models are used)
+- Chat box for changes, with a profile picker (that profile's key and models are used)
 - Actions: approve → queue, mark printed, download STL/STEP/3MF, cost so far
 
 Mobile shows header, renders, verdict, chat and approve. 3D viewer, parameter editing and diffs
 are desktop-only.
 
-**Settings page:** API keys (add, rename/replace, default, remove), and per key a model dropdown + extra
-settings per role. Model lists come from OpenRouter
+**Settings page:** profiles (add, rename, pick key, default, remove; per profile a model dropdown + extra
+settings per role) and API keys (add, rename/replace, remove). Model lists come from OpenRouter
 (`/api/v1/models`, `/api/v1/images/models`), refreshed daily, with prices, filtered by what the role
 needs (e.g. vision for Reviewer). Shows monthly spend vs. the OpenRouter limit.
 

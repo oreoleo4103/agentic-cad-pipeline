@@ -5,8 +5,8 @@
 - [x] Overall design agreed (`VISION.md`, `ARCHITECTURE.md`)
 - [x] Decisions:
   - OpenRouter for all models, direct API calls per role (no OpenCode, no subscription workarounds)
-  - Several OpenRouter keys, each with its own model per role (Settings page, `app/.state/keys.yaml`);
-    a run picks a key, no per-run model tweaks
+  - Several OpenRouter keys; profiles = key + model per role (Settings page, `app/.state/keys.yaml`);
+    a run picks a profile, no per-run model tweaks
   - Print queue = STLs in an output folder outside the repo (`CADPIPE_PRINT_OUT`,
     `<filament>/<project>/`), synced one way to my devices via Nextcloud; filaments in `print/filaments.md`
   - No printer control, no batch planner, no filament tracking system
@@ -36,7 +36,7 @@
   - [x] HTTP API for all of the above, file serving for renders/STL/refs/images
   - [x] Tests (fake LLM + real build123d runner), all passing
 - [x] Role prompts: spec, coder, reviewer, brainstorm, idea_filter; templates for context.md and SPEC.md
-- [x] Default models in `models.yaml` (starting models for a new key)
+- [x] Default models in `models.yaml` (starting models for the first profile)
 - [x] Frontend spec: `app/web/FRONTEND.md`
 - [x] Deployment files: systemd unit, env example, `app/deploy/SETUP.md`
 

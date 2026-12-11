@@ -69,9 +69,9 @@ Sections:
 
 **Purpose:** generate, browse and greenlight ideas for one project.
 
-- **Generate** button with an optional text field ("extra direction") and, with more than one key, an
-  **API key** picker (default key preselected; shows that key's models) → `POST /api/projects/{p}/ideas/generate
-  {prompt, key}` → job.
+- **Generate** button with an optional text field ("extra direction") and, with more than one profile, a
+  **Profile** picker (default preselected; shows its key and models) → `POST /api/projects/{p}/ideas/generate
+  {prompt, profile}` → job.
 - **Idea cards** (`GET /api/projects/{p}/ideas`: my own ideas first, newest first, then generated ones by
   score): concept image if any
   (`/files/projects/{p}/ideas/{image}`), title, summary, score + reason, printed parts, extra parts, filament,
@@ -120,8 +120,8 @@ Data: `GET /api/projects/{p}/parts/{part}` returns
 
 ### Chat / run 📱
 - text box "change request" → `POST .../run {instruction}`
-- **API key** picker when there is more than one key (`key: <id>`; the run uses that key's models for spec,
-  coder and reviewer; none → the default key). No per-run model settings.
+- **Profile** picker when there is more than one profile (`profile: <id>`; the run uses that profile's key and
+  its models for spec, coder and reviewer; none → the default profile). No per-run model settings.
 - option "rewrite spec" (`regenerate_spec: true`)
 - the first run on a new part has no instruction needed: the Spec agent writes SPEC.md if it's still the template
 - show the job's step/log live
@@ -176,24 +176,27 @@ no "printed" state on this page.
 
 ## 6. Settings
 
-**Purpose:** manage OpenRouter API keys, each with its own model and settings per role; see spend.
+**Purpose:** manage profiles (API key + model and settings per role) and OpenRouter API keys; see spend.
 
-- `GET /api/settings/keys` → `default` (key id), `keys[]` (`id`, `name`, `masked` = last 4 characters,
-  `default`, `roles` = that key's settings per role), `definitions` (label, required input/output, default
-  settings per role), `setting_choices` (allowed values for `reasoning_effort`, `quality`). The secret is never
-  sent to the browser.
-- **Add key** → `POST /api/settings/keys {name, key}`; starts with the default key's models.
-- per key: **Make default** → `POST /api/settings/keys/{id}/default`; **Rename or replace key** →
-  `PATCH /api/settings/keys/{id} {name, key?}`; **Remove** → `DELETE /api/settings/keys/{id}`.
+- **Profiles:** `GET /api/settings/profiles` → `default` (profile id), `profiles[]` (`id`, `name`, `key`,
+  `key_name`, `default`, `roles` = settings per role), `definitions` (label, required input/output, default
+  settings per role), `setting_choices` (allowed values for `reasoning_effort`, `quality`).
+  - **Add profile** → `POST /api/settings/profiles {name, key}`; starts with the default profile's models.
+  - per profile: **Make default** → `POST .../profiles/{id}/default`; **Rename or change key** →
+    `PATCH .../profiles/{id} {name, key}`; **Remove** → `DELETE .../profiles/{id}`.
+- **API keys:** `GET /api/settings/keys` → `[{id, name, masked (last 4 characters), used_by[]}]`. The secret
+  is never sent to the browser. **Add key** → `POST /api/settings/keys {name, key}` (the first key also creates
+  the profile "Default"); **Rename or replace** → `PATCH /api/settings/keys/{id} {name, key?}`; **Remove** →
+  `DELETE` (refused while a profile uses it).
 - per role: a **model dropdown** from `GET /api/settings/available-models/{role}` (already filtered to models
   that can do that role, e.g. vision for spec/reviewer, image output for concept_image), showing name,
   price in/out per 1M tokens, context length; searchable. "Refresh list" → `?refresh=true`.
 - per role: the extra settings from `definitions[role].settings` (temperature, runs, ideas_per_run, keep,
   quality, top_n, reasoning_effort, max_iterations) as appropriate inputs
-- **Save models** (per key) → `PATCH /api/settings/keys/{id} {roles: {role: {model, ...}}}`.
-- **Spend:** `GET /api/spend` → `local` (this month: total, calls, by role, by model, by key) and `keys[]`
+- **Save models** (per profile) → `PATCH /api/settings/profiles/{id} {roles: {role: {model, ...}}}`.
+- **Spend:** `GET /api/spend` → `local` (this month: total, calls, by profile, by role, by model, by key) and `keys[]`
   (`name`, `openrouter`: `usage_monthly`, `limit`, `limit_remaining`, `limit_reset`, or `error`)
-- server health: `GET /api/health` (`api_keys` = number of keys)
+- server health: `GET /api/health` (`api_keys`, `profiles` = counts)
 
 ## Other endpoints
 

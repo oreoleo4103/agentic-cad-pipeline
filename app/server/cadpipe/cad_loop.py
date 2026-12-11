@@ -26,7 +26,7 @@ class CadLoop:
 
     # ---------- job handlers ----------
     def run_job(self, ctx: JobContext) -> dict[str, Any]:
-        """Job kind `cad`. params: instruction?, regenerate_spec?, key (API key id; its models are used)"""
+        """Job kind `cad`. params: instruction?, regenerate_spec?, profile (API key + model per role)"""
         p, part = ctx.job.project, ctx.job.part
         params = ctx.job.params
         instruction = (params.get("instruction") or "").strip()
@@ -206,7 +206,7 @@ class CadLoop:
     def _log_iter(self, p, part, n, models, verdict, cost, note, ctx) -> None:
         self.repo.append_history(p, part, {
             "iteration": n, "t": now(), "job": ctx.job.id, "models": models,
-            "key": self.agents.keys.name(self.agents.key_of(ctx)) if models else None,
+            "profile": self.agents.keys.profile_name(self.agents.profile_of(ctx)) if models else None,
             "verdict": verdict.get("verdict"), "summary": verdict.get("summary"),
             "issues": verdict.get("issues", []), "checks": verdict.get("checks", []),
             "cost_usd": round(cost, 6), "note": note,

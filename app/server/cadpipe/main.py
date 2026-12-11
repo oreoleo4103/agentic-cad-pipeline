@@ -48,7 +48,7 @@ class MetaPatch(BaseModel):
 class CadRun(BaseModel):
     instruction: str | None = None
     regenerate_spec: bool = False
-    key: str | None = None  # API key id; its models are used. None -> default key
+    profile: str | None = None  # API key + model per role. None -> default profile
 
 
 class ParamChanges(BaseModel):
@@ -57,7 +57,7 @@ class ParamChanges(BaseModel):
 
 class IdeasRun(BaseModel):
     prompt: str | None = None
-    key: str | None = None
+    profile: str | None = None
 
 
 class NewIdea(BaseModel):
@@ -83,6 +83,16 @@ class NewKey(BaseModel):
 class KeyPatch(BaseModel):
     name: str | None = None
     key: str | None = None  # replace the secret
+
+
+class NewProfile(BaseModel):
+    name: str
+    key: str  # API key id
+
+
+class ProfilePatch(BaseModel):
+    name: str | None = None
+    key: str | None = None  # API key id
     roles: dict[str, dict[str, Any]] | None = None
 
 
@@ -108,7 +118,8 @@ def create_app(services: Services | None = None) -> FastAPI:
     # ---------- meta ----------
     @app.get("/api/health")
     def health():
-        return {"ok": True, "api_keys": len(svc.keys.list()["keys"])}
+        return {"ok": True, "api_keys": len(svc.keys.list_keys()),
+                "profiles": len(svc.keys.list_profiles()["profiles"])}
 
     @app.get("/api/meta")
     def meta():
@@ -159,7 +170,7 @@ def create_app(services: Services | None = None) -> FastAPI:
     @app.post("/api/projects/{project}/ideas")
     def note_idea(project: str, body: NewIdea):
         rec = svc.ideation.note(project, body.title, body.summary)
-        job = asdict(jobs.submit("idea_image", project, None, idea_id=rec["id"], key=svc.keys.resolve())) \
+        job = asdict(jobs.submit("idea_image", project, None, idea_id=rec["id"], profile=svc.keys.resolve())) \
             if body.generate_image else None
         return {"idea": rec, "job": job}
 
@@ -171,7 +182,7 @@ def create_app(services: Services | None = None) -> FastAPI:
     def generate_ideas(project: str, body: IdeasRun):
         repo.get_project(project)
         busy_guard(project, None)
-        return asdict(jobs.submit("ideas", project, None, prompt=body.prompt, key=svc.keys.resolve(body.key)))
+        return asdict(jobs.submit("ideas", project, None, prompt=body.prompt, profile=svc.keys.resolve(body.profile)))
 
     @app.post("/api/projects/{project}/ideas/{idea_id}/greenlight")
     def greenlight(project: str, idea_id: str, body: Greenlight):
@@ -184,7 +195,7 @@ def create_app(services: Services | None = None) -> FastAPI:
     @app.post("/api/projects/{project}/ideas/{idea_id}/image")
     def idea_image(project: str, idea_id: str):
         repo.read_idea(project, idea_id)
-        return asdict(jobs.submit("idea_image", project, None, idea_id=idea_id, key=svc.keys.resolve()))
+        return asdict(jobs.submit("idea_image", project, None, idea_id=idea_id, profile=svc.keys.resolve()))
 
     # ---------- parts ----------
     @app.post("/api/projects/{project}/parts")
@@ -233,7 +244,7 @@ def create_app(services: Services | None = None) -> FastAPI:
         repo.read_meta(project, part)
         busy_guard(project, part)
         return asdict(jobs.submit("cad", project, part, instruction=body.instruction,
-                                  regenerate_spec=body.regenerate_spec, key=svc.keys.resolve(body.key)))
+                                  regenerate_spec=body.regenerate_spec, profile=svc.keys.resolve(body.profile)))
 
     @app.post("/api/projects/{project}/parts/{part}/params")
     def set_params(project: str, part: str, body: ParamChanges):
@@ -306,23 +317,40 @@ def create_app(services: Services | None = None) -> FastAPI:
     # ---------- settings ----------
     @app.get("/api/settings/keys")
     def list_keys():
-        return {**svc.keys.list(), "definitions": ROLES, "setting_choices": SETTING_CHOICES}
+        return svc.keys.list_keys()
 
     @app.post("/api/settings/keys")
     def add_key(body: NewKey):
-        return svc.keys.add(body.name, body.key)
+        return svc.keys.add_key(body.name, body.key)
 
     @app.patch("/api/settings/keys/{key_id}")
     def patch_key(key_id: str, body: KeyPatch):
-        return svc.keys.update(key_id, body.name, body.key, body.roles)
-
-    @app.post("/api/settings/keys/{key_id}/default")
-    def default_key(key_id: str):
-        return svc.keys.set_default(key_id)
+        return svc.keys.update_key(key_id, body.name, body.key)
 
     @app.delete("/api/settings/keys/{key_id}")
     def delete_key(key_id: str):
-        svc.keys.delete(key_id)
+        svc.keys.delete_key(key_id)
+        return {"ok": True}
+
+    @app.get("/api/settings/profiles")
+    def list_profiles():
+        return {**svc.keys.list_profiles(), "definitions": ROLES, "setting_choices": SETTING_CHOICES}
+
+    @app.post("/api/settings/profiles")
+    def add_profile(body: NewProfile):
+        return svc.keys.add_profile(body.name, body.key)
+
+    @app.patch("/api/settings/profiles/{profile_id}")
+    def patch_profile(profile_id: str, body: ProfilePatch):
+        return svc.keys.update_profile(profile_id, body.name, body.key, body.roles)
+
+    @app.post("/api/settings/profiles/{profile_id}/default")
+    def default_profile(profile_id: str):
+        return svc.keys.set_default(profile_id)
+
+    @app.delete("/api/settings/profiles/{profile_id}")
+    def delete_profile(profile_id: str):
+        svc.keys.delete_profile(profile_id)
         return {"ok": True}
 
     @app.get("/api/settings/available-models/{role}")
@@ -337,10 +365,10 @@ def create_app(services: Services | None = None) -> FastAPI:
     @app.get("/api/spend")
     def spend():
         out: dict[str, Any] = {"local": svc.spend.month_summary(), "keys": []}
-        for k in svc.keys.list()["keys"]:
-            row: dict[str, Any] = {"id": k["id"], "name": k["name"], "default": k["default"]}
+        for k in svc.keys.list_keys():
+            row: dict[str, Any] = {"id": k["id"], "name": k["name"]}
             try:
-                info = svc.agents.llm(k["id"]).key_info()  # type: ignore[attr-defined]
+                info = svc.agents.client(svc.keys.key_secret(k["id"])).key_info()  # type: ignore[attr-defined]
                 row["openrouter"] = {f: info.get(f) for f in
                                      ("usage", "usage_monthly", "usage_daily", "limit", "limit_remaining", "limit_reset")}
             except Exception as e:  # noqa: BLE001

@@ -25,7 +25,7 @@ class Services:
         self.keys = Keys(s.keys_file, self.models, env_key=s.openrouter_api_key)
         self.spend = SpendLog(s.state_dir / "spend.jsonl")
         self.llm_factory = llm_factory or (lambda secret: OpenRouterClient(secret, s.openrouter_base_url))
-        # the model list is the same for every key; use the default one
+        # the model list is the same for every key; use the default profile's
         self.catalog = ModelCatalog(s.state_dir / "models_cache.json",
                                     lambda: OpenRouterClient(self.keys.secret(), s.openrouter_base_url))
         self.agents = Agents(self.llm_factory, self.keys, s.prompts_dir, self.spend)

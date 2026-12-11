@@ -12,7 +12,7 @@ import {
   Filaments,
   Dialog,
   JobPanel,
-  KeyPick,
+  ProfilePick,
   Action,
   projLink,
 } from "./shared";
@@ -210,7 +210,7 @@ export function Part({ p, n }) {
                 await api(url + "/run", "POST", {
                   instruction: v.instruction,
                   regenerate_spec: !!v.rewrite,
-                  key: v.key || null,
+                  profile: v.profile || null,
                 }),
               )
             }
@@ -222,7 +222,7 @@ export function Part({ p, n }) {
                 placeholder="Describe a change, or leave empty for the first run."
               />
             </label>
-            <KeyPick roles={["spec", "coder", "reviewer"]} />
+            <ProfilePick roles={["spec", "coder", "reviewer"]} />
             <div>
               <label class="inline">
                 <input name="rewrite" type="checkbox" />

@@ -116,14 +116,14 @@ def test_guards(svc):
     assert c.get("/api/projects/missing").status_code == 404
     assert c.get("/files/app/agents/models.yaml").status_code == 400
     assert c.get("/files/app/.state/keys.yaml").status_code == 400
-    r = c.patch("/api/settings/keys/main", json={"roles": {"coder": {"model": "a/b"}}})
+    r = c.patch("/api/settings/profiles/default", json={"roles": {"coder": {"model": "a/b"}}})
     assert r.status_code == 200 and r.json()["roles"]["coder"]["model"] == "a/b"
-    assert c.patch("/api/settings/keys/main", json={"roles": {"coder": {"bogus": 1}}}).status_code == 400
-    assert c.post("/api/projects/g/parts/a/run", json={"key": "nope"}).status_code == 404
+    assert c.patch("/api/settings/profiles/default", json={"roles": {"coder": {"bogus": 1}}}).status_code == 400
+    assert c.post("/api/projects/g/parts/a/run", json={"profile": "nope"}).status_code == 404
 
 
-def test_keys_each_with_own_models(root):
-    """Env key is imported as 'main'; a second key has its own models; a run uses the key it was given."""
+def test_profiles_pick_key_and_models(root):
+    """Env key -> key 'main' + profile 'Default'. Profiles choose a key and their models; a run uses its profile."""
     import os
     import stat
 
@@ -137,37 +137,65 @@ def test_keys_each_with_own_models(root):
 
     svc = Services(Settings(root=root, openrouter_api_key="sk-env-1234", git_commit=False), llm_factory=factory)
     c = TestClient(create_app(svc))
-    listed = c.get("/api/settings/keys").json()
-    assert listed["default"] == "main" and listed["keys"][0]["masked"] == "…1234"
-    f = svc.settings.keys_file
-    assert stat.S_IMODE(os.stat(f).st_mode) == 0o600
+    assert c.get("/api/settings/keys").json() == [
+        {"id": "main", "name": "Main", "masked": "…1234", "used_by": ["Default"]}]
+    prof = c.get("/api/settings/profiles").json()
+    assert prof["default"] == "default" and prof["profiles"][0]["key"] == "main"
+    assert stat.S_IMODE(os.stat(svc.settings.keys_file).st_mode) == 0o600
 
-    side = c.post("/api/settings/keys", json={"name": "Side project", "key": "sk-side-9999"}).json()
-    assert side["id"] == "side-project" and not side["default"]
-    assert side["roles"]["coder"]["model"] == listed["keys"][0]["roles"]["coder"]["model"]  # copied from default
-    c.patch("/api/settings/keys/side-project", json={"roles": {r: {"model": f"cheap/{r}"} for r in
-                                                             ("spec", "coder", "reviewer")}})
-    body = json.dumps(c.get("/api/settings/keys").json())
+    assert c.post("/api/settings/keys", json={"name": "Side", "key": "sk-side-9999"}).json()["id"] == "side"
+    cheap = c.post("/api/settings/profiles", json={"name": "Cheap tests", "key": "side"}).json()
+    assert cheap["id"] == "cheap-tests" and not cheap["default"] and cheap["key_name"] == "Side"
+    assert cheap["roles"]["coder"]["model"] == prof["profiles"][0]["roles"]["coder"]["model"]  # copied
+    c.patch("/api/settings/profiles/cheap-tests",
+            json={"roles": {r: {"model": f"cheap/{r}"} for r in ("spec", "coder", "reviewer")}})
+    # a second profile on the same key, with other models
+    c.post("/api/settings/profiles", json={"name": "Best", "key": "side"})
+    c.patch("/api/settings/profiles/best", json={"roles": {"coder": {"model": "best/coder"}}})
+    body = json.dumps([c.get("/api/settings/keys").json(), c.get("/api/settings/profiles").json()])
     assert "sk-side-9999" not in body and "sk-env-1234" not in body  # secrets never leave the server
+    assert c.delete("/api/settings/keys/side").status_code == 400  # still used by profiles
 
     c.post("/api/projects", json={"name": "p"})
     c.post("/api/projects/p/parts", json={"name": "x", "filament": "PETG-grey"})
-    job = c.post("/api/projects/p/parts/x/run", json={"key": "side-project"}).json()
-    assert job["params"]["key"] == "side-project"
+    job = c.post("/api/projects/p/parts/x/run", json={"profile": "cheap-tests"}).json()
+    assert job["params"]["profile"] == "cheap-tests"
     _wait(svc)
-    assert "sk-env-1234" not in clients  # the default key was never used
+    assert "sk-env-1234" not in clients  # the default profile's key was never used
     assert clients["sk-side-9999"].calls == [("spec", "cheap/spec"), ("coder", "cheap/coder"),
                                              ("reviewer", "cheap/reviewer")]
-    hist = c.get("/api/projects/p/parts/x").json()["history"]
-    assert hist[-1]["key"] == "Side project"
+    assert c.get("/api/projects/p/parts/x").json()["history"][-1]["profile"] == "Cheap tests"
+    spend = c.get("/api/spend").json()
+    assert spend["local"]["by_profile"]["cheap-tests"] > 0 and {k["id"] for k in spend["keys"]} == {"main", "side"}
 
-    # no key given -> the default, stored on the job
-    c.post("/api/settings/keys/side-project/default")
+    # switch a profile's key; no profile given -> default, stored on the job
+    c.patch("/api/settings/profiles/best", json={"key": "main"})
+    c.post("/api/settings/profiles/best/default")
     job = c.post("/api/projects/p/parts/x/run", json={"instruction": "again"}).json()
-    assert job["params"]["key"] == "side-project"
+    assert job["params"]["profile"] == "best"
     _wait(svc)
-    c.delete("/api/settings/keys/side-project")
-    assert c.get("/api/settings/keys").json()["default"] == "main"
+    assert ("coder", "best/coder") in clients["sk-env-1234"].calls
+    c.delete("/api/settings/profiles/best")
+    assert c.get("/api/settings/profiles").json()["default"] == "default"
+
+
+def test_profiles_migrate_from_per_key_models(root):
+    """The short-lived format where each key had its own models becomes one profile per key."""
+    import yaml
+
+    from cadpipe.keys import Keys
+    from cadpipe.models_config import ModelsConfig
+
+    f = root / "app" / ".state" / "keys.yaml"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(yaml.safe_dump({"default": "b", "keys": [
+        {"id": "a", "name": "A", "key": "sk-a", "roles": {"coder": {"model": "a/coder"}}},
+        {"id": "b", "name": "B", "key": "sk-b", "roles": {"coder": {"model": "b/coder"}}}]}))
+    keys = Keys(f, ModelsConfig(root / "app" / "agents" / "models.yaml"), env_key="sk-ignored")
+    profs = keys.list_profiles()
+    assert profs["default"] == "b" and [(p["name"], p["key"]) for p in profs["profiles"]] == [("A", "a"), ("B", "b")]
+    assert keys.role("coder")["model"] == "b/coder" and keys.secret() == "sk-b"
+    assert "roles" not in f.read_text().split("profiles:")[0]  # keys are credentials only now
 
 
 def _jpeg(w=3000, h=2000, color=(200, 80, 40), exif_orientation=None) -> bytes:

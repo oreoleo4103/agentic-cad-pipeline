@@ -33,7 +33,8 @@ nano ~/agentic-cad-pipeline/app/deploy/cadpipe.env      # put the OpenRouter key
 chmod 600 ~/agentic-cad-pipeline/app/deploy/cadpipe.env
 ```
 Set a monthly credit limit on the key in the OpenRouter dashboard. On first start this key is imported as
-"main" into `app/.state/keys.yaml` (mode 600). Add more keys, each with its own models, on the Settings page.
+"main" with a profile "Default" into `app/.state/keys.yaml` (mode 600). Add more keys and profiles (key + models)
+on the Settings page.
 
 ## 4. Service
 ```bash

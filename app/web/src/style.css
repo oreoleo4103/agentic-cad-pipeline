@@ -919,3 +919,17 @@ button:has(.icon) {
     min-width: 0;
   }
 }
+
+/* Settings: API keys */
+.keyrow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line, #333);
+}
+.keyrow .row {
+  margin: 0;
+}

@@ -136,7 +136,11 @@ function Spend() {
               {health.data.api_keys
                 ? health.data.api_keys +
                   " OpenRouter key" +
-                  (health.data.api_keys > 1 ? "s" : "")
+                  (health.data.api_keys > 1 ? "s" : "") +
+                  " · " +
+                  health.data.profiles +
+                  " profile" +
+                  (health.data.profiles === 1 ? "" : "s")
                 : "No OpenRouter key: add one under API keys"}
             </p>
           </>
@@ -154,7 +158,7 @@ function Spend() {
             <small>
               {s.local.month} · {s.local.calls} calls
             </small>
-            {["by_role", "by_model"].map((k) => (
+            {["by_profile", "by_role", "by_model"].map((k) => (
               <details>
                 <summary>{k.replace("_", " ")}</summary>
                 {Object.entries(s.local[k]).length ? (
@@ -207,35 +211,114 @@ function Spend() {
     </aside>
   );
 }
-function KeyCard({ k, data }) {
-  const { refresh, notify } = useApp(),
-    url = "/api/settings/keys/" + k.id,
-    [renaming, rename] = useState(false);
+function KeySelect({ keys, value }) {
   return (
-    <details class="panel keycard">
+    <label>
+      API key
+      <select name="key" required>
+        {keys.map((k) => (
+          <option value={k.id} selected={k.id === value}>
+            {k.name} {k.masked}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+function ProfileCard({ x, data, keys }) {
+  const { refresh, notify } = useApp(),
+    url = "/api/settings/profiles/" + x.id,
+    [editing, edit] = useState(false);
+  return (
+    <details class="panel">
       <summary>
-        {k.name}
-        {k.default && <Chip>default</Chip>}
-        <small>{k.masked}</small>
+        {x.name}
+        {x.default && <Chip>default</Chip>}
+        <small>key {x.key_name || "missing"}</small>
       </summary>
       <div class="row">
-        {!k.default && (
+        {!x.default && (
           <Action
             run={async () => {
               await api(url + "/default", "POST");
               refresh();
-              notify(k.name + " is now the default");
+              notify(x.name + " is now the default profile");
             }}
           >
             Make default
           </Action>
         )}
-        <button type="button" onClick={() => rename(true)}>
-          Rename or replace key
+        <button type="button" onClick={() => edit(true)}>
+          Rename or change key
         </button>
         <Action
           run={async () => {
-            if (!confirm("Remove the key " + k.name + " and its models?")) return;
+            if (!confirm("Remove the profile " + x.name + "?")) return;
+            await api(url, "DELETE");
+            refresh();
+            notify(x.name + " removed");
+          }}
+        >
+          Remove
+        </Action>
+      </div>
+      {editing && (
+        <Dialog title={"Profile " + x.name} close={() => edit(false)}>
+          <Form
+            primary
+            label="Save"
+            submit={async (v) => {
+              await api(url, "PATCH", { name: v.name, key: v.key });
+              edit(false);
+              refresh();
+              notify("Profile saved");
+            }}
+          >
+            <label>
+              Name
+              <input name="name" required defaultValue={x.name} />
+            </label>
+            <KeySelect keys={keys} value={x.key} />
+          </Form>
+        </Dialog>
+      )}
+      <h3>Models</h3>
+      <Form
+        label="Save models"
+        submit={async (v) => {
+          await api(url, "PATCH", { roles: roleValues(v) });
+          refresh();
+          notify("Models for " + x.name + " saved");
+        }}
+      >
+        {Object.keys(data.definitions).map((role) => (
+          <RoleFields key={role} role={role} cfg={x.roles[role]} />
+        ))}
+      </Form>
+    </details>
+  );
+}
+function KeyRow({ k }) {
+  const { refresh, notify } = useApp(),
+    url = "/api/settings/keys/" + k.id,
+    [editing, edit] = useState(false);
+  return (
+    <article class="keyrow">
+      <div>
+        <strong>{k.name}</strong> <small>{k.masked}</small>
+        <br />
+        <small class="muted">
+          {k.used_by.length ? "Used by " + k.used_by.join(", ") : "Not used by a profile"}
+        </small>
+      </div>
+      <div class="row">
+        <button type="button" onClick={() => edit(true)}>
+          Rename or replace
+        </button>
+        <Action
+          disabled={k.used_by.length > 0}
+          run={async () => {
+            if (!confirm("Remove the key " + k.name + "?")) return;
             await api(url, "DELETE");
             refresh();
             notify(k.name + " removed");
@@ -244,14 +327,14 @@ function KeyCard({ k, data }) {
           Remove
         </Action>
       </div>
-      {renaming && (
-        <Dialog title={"Key " + k.name} close={() => rename(false)}>
+      {editing && (
+        <Dialog title={"Key " + k.name} close={() => edit(false)}>
           <Form
             primary
             label="Save"
             submit={async (v) => {
               await api(url, "PATCH", { name: v.name, key: v.secret || null });
-              rename(false);
+              edit(false);
               refresh();
               notify("Key saved");
             }}
@@ -272,74 +355,104 @@ function KeyCard({ k, data }) {
           </Form>
         </Dialog>
       )}
-      <h3>Models for this key</h3>
-      <Form
-        label="Save models"
-        submit={async (v) => {
-          await api(url, "PATCH", { roles: roleValues(v) });
-          refresh();
-          notify("Models for " + k.name + " saved");
-        }}
-      >
-        {Object.keys(data.definitions).map((role) => (
-          <RoleFields key={role} role={role} cfg={k.roles[role]} />
-        ))}
-      </Form>
-    </details>
+    </article>
   );
 }
 export function Settings() {
   const { rev, refresh, notify } = useApp(),
-    state = useData("/api/settings/keys", rev);
+    profiles = useData("/api/settings/profiles", rev),
+    keys = useData("/api/settings/keys", rev);
   return (
     <>
       <Head title="Settings" />
       <div class="homegrid">
         <section>
           <div class="sectionline">
-            <h2>API keys</h2>
+            <h2>Profiles</h2>
           </div>
           <p class="muted">
-            Each OpenRouter key has its own model for every stage. Runs use the
-            default key unless you pick another one.
+            A profile is an API key plus a model for every stage. Runs use the
+            default profile unless you pick another one.
           </p>
-          {state.data ? (
-            state.data.keys.map((k) => (
-              <KeyCard key={k.id + rev} k={k} data={state.data} />
-            ))
-          ) : (
-            <Feedback state={state} />
-          )}
-          <details class="panel">
-            <summary>＋ Add a key</summary>
-            <Form
-              primary
-              label="Add key"
-              submit={async (v) => {
-                const k = await api("/api/settings/keys", "POST", {
-                  name: v.name,
-                  key: v.secret,
-                });
-                refresh();
-                notify("Added " + k.name + ". It starts with the default key's models.");
-              }}
-            >
-              <label>
-                Name
-                <input name="name" required placeholder="e.g. Cheap tests" />
-              </label>
-              <label>
-                OpenRouter key
-                <input
-                  name="secret"
-                  type="password"
-                  required
-                  autocomplete="off"
-                  placeholder="sk-or-v1-…"
+          {profiles.data && keys.data ? (
+            <>
+              {profiles.data.profiles.map((x) => (
+                <ProfileCard
+                  key={x.id + rev}
+                  x={x}
+                  data={profiles.data}
+                  keys={keys.data}
                 />
-              </label>
-            </Form>
-          </details>
+              ))}
+              {keys.data.length > 0 && (
+                <details class="panel">
+                  <summary>＋ Add a profile</summary>
+                  <Form
+                    primary
+                    label="Add profile"
+                    submit={async (v) => {
+                      const x = await api("/api/settings/profiles", "POST", {
+                        name: v.name,
+                        key: v.key,
+                      });
+                      refresh();
+                      notify(
+                        "Added " + x.name + ". It starts with the default profile's models.",
+                      );
+                    }}
+                  >
+                    <label>
+                      Name
+                      <input name="name" required placeholder="e.g. Cheap tests" />
+                    </label>
+                    <KeySelect keys={keys.data} />
+                  </Form>
+                </details>
+              )}
+            </>
+          ) : (
+            <Feedback state={profiles.data ? keys : profiles} />
+          )}
+          <div class="sectionline">
+            <h2>API keys</h2>
+          </div>
+          <section class="panel">
+            {keys.data ? (
+              keys.data.map((k) => <KeyRow key={k.id + rev} k={k} />)
+            ) : (
+              <Feedback state={keys} />
+            )}
+            <details>
+              <summary>＋ Add a key</summary>
+              <Form
+                primary
+                label="Add key"
+                submit={async (v) => {
+                  const k = await api("/api/settings/keys", "POST", {
+                    name: v.name,
+                    key: v.secret,
+                  });
+                  refresh();
+                  notify("Added key " + k.name);
+                }}
+              >
+                <label>
+                  Name
+                  <input name="name" required placeholder="e.g. Personal" />
+                </label>
+                <label>
+                  OpenRouter key
+                  <input
+                    name="secret"
+                    type="password"
+                    required
+                    autocomplete="off"
+                    placeholder="sk-or-v1-…"
+                  />
+                </label>
+              </Form>
+            </details>
+          </section>
         </section>
         <Spend />
       </div>
