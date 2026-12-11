@@ -135,13 +135,13 @@ function Spend() {
             <p>
               {health.data.api_keys
                 ? health.data.api_keys +
-                  " OpenRouter key" +
+                  " API key" +
                   (health.data.api_keys > 1 ? "s" : "") +
                   " · " +
                   health.data.profiles +
                   " profile" +
                   (health.data.profiles === 1 ? "" : "s")
-                : "No OpenRouter key: add one under API keys"}
+                : "No API key: add one under API keys"}
             </p>
           </>
         ) : (
@@ -175,12 +175,14 @@ function Spend() {
             {s.keys.map((k) => (
               <>
                 <h3>
-                  OpenRouter · {k.name}
+                  {k.provider === "mistral" ? "Mistral" : "OpenRouter"} · {k.name}
                   {s.local.by_key?.[k.id] != null && (
                     <small> · {usd(s.local.by_key[k.id])} here</small>
                   )}
                 </h3>
-                {k.error ? (
+                {k.note ? (
+                  <p class="muted">{k.note}</p>
+                ) : k.error ? (
                   <p class="error">{k.error}</p>
                 ) : (
                   <dl>
@@ -211,6 +213,22 @@ function Spend() {
     </aside>
   );
 }
+function ProviderSelect({ value, detect }) {
+  return (
+    <label>
+      Provider
+      <select name="provider">
+        {detect && <option value="">Detect from the key</option>}
+        <option value="openrouter" selected={value === "openrouter"}>
+          OpenRouter
+        </option>
+        <option value="mistral" selected={value === "mistral"}>
+          Mistral
+        </option>
+      </select>
+    </label>
+  );
+}
 function KeySelect({ keys, value }) {
   return (
     <label>
@@ -218,7 +236,7 @@ function KeySelect({ keys, value }) {
       <select name="key" required>
         {keys.map((k) => (
           <option value={k.id} selected={k.id === value}>
-            {k.name} {k.masked}
+            {k.name} ({k.provider_label}) {k.masked}
           </option>
         ))}
       </select>
@@ -234,7 +252,10 @@ function ProfileCard({ x, data, keys }) {
       <summary>
         {x.name}
         {x.default && <Chip>default</Chip>}
-        <small>key {x.key_name || "missing"}</small>
+        <small>
+          key {x.key_name || "missing"}
+          {x.provider === "mistral" && " · Mistral"}
+        </small>
       </summary>
       <div class="row">
         {!x.default && (
@@ -292,7 +313,12 @@ function ProfileCard({ x, data, keys }) {
         }}
       >
         {Object.keys(data.definitions).map((role) => (
-          <RoleFields key={role} role={role} cfg={x.roles[role]} />
+          <RoleFields
+            key={role}
+            role={role}
+            cfg={x.roles[role]}
+            provider={x.provider}
+          />
         ))}
       </Form>
     </details>
@@ -305,7 +331,8 @@ function KeyRow({ k }) {
   return (
     <article class="keyrow">
       <div>
-        <strong>{k.name}</strong> <small>{k.masked}</small>
+        <strong>{k.name}</strong> <Chip>{k.provider_label}</Chip>{" "}
+        <small>{k.masked}</small>
         <br />
         <small class="muted">
           {k.used_by.length ? "Used by " + k.used_by.join(", ") : "Not used by a profile"}
@@ -333,7 +360,11 @@ function KeyRow({ k }) {
             primary
             label="Save"
             submit={async (v) => {
-              await api(url, "PATCH", { name: v.name, key: v.secret || null });
+              await api(url, "PATCH", {
+                name: v.name,
+                key: v.secret || null,
+                provider: v.provider,
+              });
               edit(false);
               refresh();
               notify("Key saved");
@@ -352,6 +383,11 @@ function KeyRow({ k }) {
                 placeholder={"Leave empty to keep " + k.masked}
               />
             </label>
+            <ProviderSelect value={k.provider} />
+            <small class="muted">
+              Switching the provider resets models of profiles on this key
+              that belong to the other provider.
+            </small>
           </Form>
         </Dialog>
       )}
@@ -397,7 +433,7 @@ export function Settings() {
                       });
                       refresh();
                       notify(
-                        "Added " + x.name + ". It starts with the default profile's models.",
+                        "Added " + x.name + ". It starts with the default profile's models, or the provider's defaults for a key of another provider.",
                       );
                     }}
                   >
@@ -431,9 +467,10 @@ export function Settings() {
                   const k = await api("/api/settings/keys", "POST", {
                     name: v.name,
                     key: v.secret,
+                    provider: v.provider || null,
                   });
                   refresh();
-                  notify("Added key " + k.name);
+                  notify("Added " + k.provider_label + " key " + k.name);
                 }}
               >
                 <label>
@@ -441,15 +478,16 @@ export function Settings() {
                   <input name="name" required placeholder="e.g. Personal" />
                 </label>
                 <label>
-                  OpenRouter key
+                  Key
                   <input
                     name="secret"
                     type="password"
                     required
                     autocomplete="off"
-                    placeholder="sk-or-v1-…"
+                    placeholder="sk-or-v1-… or a Mistral key"
                   />
                 </label>
+                <ProviderSelect detect />
               </Form>
             </details>
           </section>

@@ -230,7 +230,7 @@ export function Editor({ title, text, url }) {
     </details>
   );
 }
-export function ModelField({ role, value }) {
+export function ModelField({ role, value, provider = "openrouter" }) {
   const [catalog, set] = useState([]),
     [error, fail] = useState(""),
     [busy, loading] = useState(false),
@@ -245,7 +245,9 @@ export function ModelField({ role, value }) {
         await api(
           "/api/settings/available-models/" +
             role +
-            (refresh ? "?refresh=true" : ""),
+            "?provider=" +
+            provider +
+            (refresh ? "&refresh=true" : ""),
         ),
       );
     } catch (e) {
@@ -293,7 +295,7 @@ export function ModelField({ role, value }) {
     </div>
   );
 }
-export function RoleFields({ role, cfg }) {
+export function RoleFields({ role, cfg, provider }) {
   const { meta } = useApp(),
     def = meta.roles[role];
   return (
@@ -302,7 +304,15 @@ export function RoleFields({ role, cfg }) {
       <small>
         {def.input.join(" + ")} input · {def.output} output
       </small>
-      <ModelField role={role} value={cfg?.model} />
+      <ModelField role={role} value={cfg?.model} provider={provider} />
+      {provider === "mistral" && role === "concept_image" && (
+        <p>
+          <small class="muted">
+            Mistral draws with its built-in image tool. Pick the chat model
+            that calls it; quality has no effect here.
+          </small>
+        </p>
+      )}
       <div class="fields">
         {Object.keys(def.settings).map((k) => (
           <label key={k}>

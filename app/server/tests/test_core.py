@@ -80,7 +80,7 @@ def test_print_out_outside_repo(root, tmp_path_factory, monkeypatch):
     monkeypatch.setenv("CADPIPE_PRINT_OUT", str(out))
     s = Settings(root=root, openrouter_api_key="test", git_commit=False)
     assert s.print_out == out
-    svc = Services(s, llm_factory=lambda secret: None)
+    svc = Services(s, llm_factory=lambda secret, provider: None)
     q, repo = svc.queue, svc.repo
     repo.create_project("rack")
     repo.create_part("rack", "hook", filament="PLA-white", copies=1)

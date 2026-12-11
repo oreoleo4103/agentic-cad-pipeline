@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from . import gitops
 from .models_config import ROLES, SETTING_CHOICES
+from .keys import PROVIDERS
 from .params import read_params
 from .repo import STATUSES, Invalid, NotFound
 from .services import Services
@@ -78,11 +79,13 @@ class Greenlight(BaseModel):
 class NewKey(BaseModel):
     name: str
     key: str
+    provider: str | None = None  # openrouter | mistral; detected from the key if empty
 
 
 class KeyPatch(BaseModel):
     name: str | None = None
     key: str | None = None  # replace the secret
+    provider: str | None = None
 
 
 class NewProfile(BaseModel):
@@ -321,11 +324,11 @@ def create_app(services: Services | None = None) -> FastAPI:
 
     @app.post("/api/settings/keys")
     def add_key(body: NewKey):
-        return svc.keys.add_key(body.name, body.key)
+        return svc.keys.add_key(body.name, body.key, body.provider or None)
 
     @app.patch("/api/settings/keys/{key_id}")
     def patch_key(key_id: str, body: KeyPatch):
-        return svc.keys.update_key(key_id, body.name, body.key)
+        return svc.keys.update_key(key_id, body.name, body.key, body.provider or None)
 
     @app.delete("/api/settings/keys/{key_id}")
     def delete_key(key_id: str):
@@ -334,7 +337,8 @@ def create_app(services: Services | None = None) -> FastAPI:
 
     @app.get("/api/settings/profiles")
     def list_profiles():
-        return {**svc.keys.list_profiles(), "definitions": ROLES, "setting_choices": SETTING_CHOICES}
+        return {**svc.keys.list_profiles(), "definitions": ROLES, "setting_choices": SETTING_CHOICES,
+                "providers": PROVIDERS}
 
     @app.post("/api/settings/profiles")
     def add_profile(body: NewProfile):
@@ -354,19 +358,26 @@ def create_app(services: Services | None = None) -> FastAPI:
         return {"ok": True}
 
     @app.get("/api/settings/available-models/{role}")
-    def available_models(role: str, refresh: bool = False):
+    def available_models(role: str, refresh: bool = False, provider: str = "openrouter"):
         if role not in ROLES:
             raise HTTPException(404, "unknown role")
+        if provider not in PROVIDERS:
+            raise HTTPException(400, "unknown provider")
         try:
-            return svc.catalog.for_role(role, refresh)
+            return svc.catalog.for_role(role, refresh, provider)
         except Exception as e:  # noqa: BLE001
-            raise HTTPException(502, f"could not load OpenRouter model list: {e}")
+            raise HTTPException(502, f"could not load the {PROVIDERS[provider]} model list: {e}")
 
     @app.get("/api/spend")
     def spend():
         out: dict[str, Any] = {"local": svc.spend.month_summary(), "keys": []}
         for k in svc.keys.list_keys():
-            row: dict[str, Any] = {"id": k["id"], "name": k["name"]}
+            row: dict[str, Any] = {"id": k["id"], "name": k["name"], "provider": k["provider"]}
+            if k["provider"] != "openrouter":
+                row["note"] = ("Mistral doesn't report usage for a normal key. Spend here is estimated from tokens "
+                               "and app/agents/mistral_prices.yaml; the real numbers are on console.mistral.ai.")
+                out["keys"].append(row)
+                continue
             try:
                 info = svc.agents.client(svc.keys.key_secret(k["id"])).key_info()  # type: ignore[attr-defined]
                 row["openrouter"] = {f: info.get(f) for f in

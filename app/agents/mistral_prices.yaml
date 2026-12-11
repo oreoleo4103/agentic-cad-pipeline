@@ -1,0 +1,21 @@
+# Mistral doesn't report a cost per call, so spend for Mistral keys is estimated from token counts with these
+# prices. USD per 1M tokens [input, output], matched by the longest model-id prefix. Estimates from
+# mistral.ai/pricing; correct them here when prices change. Unknown models count as 0.
+models:
+  mistral-large: [0.5, 1.5]
+  mistral-medium: [0.4, 2.0]
+  mistral-small: [0.1, 0.3]
+  magistral-medium: [2.0, 5.0]
+  magistral-small: [0.5, 1.5]
+  devstral-medium: [0.4, 2.0]
+  devstral-small: [0.1, 0.3]
+  devstral: [0.4, 2.0]
+  codestral: [0.3, 0.9]
+  pixtral-large: [2.0, 6.0]
+  pixtral: [0.15, 0.15]
+  ministral-14b: [0.2, 0.2]
+  ministral-8b: [0.15, 0.15]
+  ministral-3b: [0.1, 0.1]
+  open-mistral-nemo: [0.15, 0.15]
+# USD per generated image (built-in image tool), on top of the tokens of the chat model that calls it.
+image_generation: 0.1

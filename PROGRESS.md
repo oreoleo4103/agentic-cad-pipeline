@@ -4,9 +4,9 @@
 
 - [x] Overall design agreed (`VISION.md`, `ARCHITECTURE.md`)
 - [x] Decisions:
-  - OpenRouter for all models, direct API calls per role (no OpenCode, no subscription workarounds)
-  - Several OpenRouter keys; profiles = key + model per role (Settings page, `app/.state/keys.yaml`);
-    a run picks a profile, no per-run model tweaks
+  - OpenRouter or Mistral, direct API calls per role (no OpenCode, no subscription workarounds)
+  - Several API keys, each OpenRouter or Mistral; profiles = key + model per role (Settings page,
+    `app/.state/keys.yaml`); a run picks a profile, no per-run model tweaks
   - Print queue = STLs in an output folder outside the repo (`CADPIPE_PRINT_OUT`,
     `<filament>/<project>/`), synced one way to my devices via Nextcloud; filaments in `print/filaments.md`
   - No printer control, no batch planner, no filament tracking system
@@ -22,6 +22,8 @@
         (bed contact, overhangs, build volume, Z=0, solid count, validity), 4 renders
   - [x] Parameter read/edit from `part.py` without an LLM
   - [x] OpenRouter client: chat, images, model list, key/spend info
+  - [x] Mistral client: chat, concept images through Mistral's built-in image tool, model list; cost
+        estimated from `app/agents/mistral_prices.yaml` (Mistral reports tokens only)
   - [x] CAD loop: Spec → (Coder → Runner → Reviewer) × max_iterations, feedback on errors and
         failed reviews, per-iteration snapshots, cost tracking
   - [x] Rebuild (parameter edit) and rollback jobs
@@ -32,7 +34,7 @@
   - [x] Project photos: upload (camera / gallery on mobile) with a description bound to a stable
         `IMG-n` label; Brainstorm and Spec get each image right after its label + description
   - [x] Single-worker job queue with persistence, progress log, cost, cancel
-  - [x] Settings API: models per role, OpenRouter model lists filtered per role, spend
+  - [x] Settings API: models per role, model lists per provider filtered per role, spend
   - [x] HTTP API for all of the above, file serving for renders/STL/refs/images
   - [x] Tests (fake LLM + real build123d runner), all passing
 - [x] Role prompts: spec, coder, reviewer, brainstorm, idea_filter; templates for context.md and SPEC.md

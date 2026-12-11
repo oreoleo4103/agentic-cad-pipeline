@@ -29,7 +29,7 @@ agentic-cad-pipeline/
     web/            # frontend (FRONTEND.md = spec; build output in dist/, gitignored)
     agents/         # models.yaml, prompts/<role>.md, templates/ (context.md, SPEC.md)
     deploy/         # systemd unit, env example, SETUP.md
-    .state/         # runtime: keys.yaml (keys + profiles, secret), jobs.json, spend.jsonl, model list cache (gitignored)
+    .state/         # runtime: keys.yaml (keys + profiles, secret), models_cache*.json, jobs.json, spend.jsonl, model list cache (gitignored)
   projects/         # my stuff
     <project>/
       context.md
@@ -67,20 +67,24 @@ State lives in `part.yaml` in the part folder. There is no database; the API sca
 
 ## Model access
 
-- **OpenRouter only.** OpenAI-compatible API, every model selectable per role.
+- **OpenRouter or Mistral.** Each API key belongs to one provider. OpenRouter: OpenAI-compatible API, every
+  model selectable per role. Mistral: its own API (`api.mistral.ai`), same chat format; concept images go
+  through Mistral's built-in image tool (a conversation with the `image_generation` tool returns a file that is
+  downloaded), so the "image model" of a Mistral profile is the chat model that calls the tool.
 - **No agent harness.** Each role is a direct chat-completions call (`/api/v1/chat/completions`);
   concept images use `/api/v1/images`. The Coder returns the complete `part.py`; the loop runs it and feeds
   errors and review issues back. No OpenCode needed, so fewer moving parts.
 - **Cost** comes from `usage.cost` in every response and is logged per call (`app/.state/spend.jsonl`),
-  per iteration (`history.jsonl`) and per part (`part.yaml`). Account totals from `/api/v1/key`.
-- **API keys and profiles:** several OpenRouter keys (name + secret). A **profile** is a name, one of those
+  per iteration (`history.jsonl`) and per part (`part.yaml`). Account totals from `/api/v1/key`. Mistral only
+  reports tokens, so its cost is estimated from `app/agents/mistral_prices.yaml` (no account totals).
+- **API keys and profiles:** several API keys (name + provider + secret). A **profile** is a name, one of those
   keys, and a model + settings per role. Several profiles can share a key. Both are managed on the Settings
   page and stored in `app/.state/keys.yaml` (gitignored, mode 600; the browser only sees the last 4
   characters of a key). One profile is the default. Ideas and CAD runs can pick a profile; the job stores it,
   and every call in that run uses that profile's key and models. No per-run model tweaks. Other jobs
   (concept image on demand) use the default profile.
-- **Starting models:** `app/agents/models.yaml` (versioned) gives the first profile's models; a new profile
-  copies the default one. On first start an `OPENROUTER_API_KEY` from the environment is imported as the key
+- **Starting models:** `app/agents/models.yaml` (versioned) gives the starting models per provider; a new
+  profile copies the default one if it uses the same provider. On first start an `OPENROUTER_API_KEY` from the environment is imported as the key
   "main" with a profile "Default".
 
 ### Roles
@@ -186,7 +190,7 @@ are desktop-only.
 
 **Settings page:** profiles (add, rename, pick key, default, remove; per profile a model dropdown + extra
 settings per role) and API keys (add, rename/replace, remove). Model lists come from OpenRouter
-(`/api/v1/models`, `/api/v1/images/models`), refreshed daily, with prices, filtered by what the role
+(`/api/v1/models`, `/api/v1/images/models`) or Mistral (`/v1/models`), refreshed daily, with prices, filtered by what the role
 needs (e.g. vision for Reviewer). Shows monthly spend vs. the OpenRouter limit.
 
 ## Deployment
@@ -195,5 +199,5 @@ needs (e.g. vision for Reviewer). Shows monthly spend vs. the OpenRouter limit.
 - App as a systemd service or Docker container.
 - `tailscale serve` for tailnet-only HTTPS. No public exposure.
 - One CAD job at a time (renders are CPU-bound on this machine).
-- OpenRouter keys in `app/.state/keys.yaml`, not in git (the first one may come from the env file).
-  Monthly spend limit set on OpenRouter per key.
+- API keys in `app/.state/keys.yaml`, not in git (the first one may come from the env file).
+  Monthly spend limit set on OpenRouter per key, or in the Mistral console.

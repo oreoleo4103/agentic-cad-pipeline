@@ -60,6 +60,10 @@ class Settings:
         return self.agents_dir / "models.yaml"
 
     @property
+    def mistral_prices_file(self) -> Path:
+        return self.agents_dir / "mistral_prices.yaml"
+
+    @property
     def prompts_dir(self) -> Path:
         return self.agents_dir / "prompts"
 

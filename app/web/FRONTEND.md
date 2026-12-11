@@ -176,26 +176,31 @@ no "printed" state on this page.
 
 ## 6. Settings
 
-**Purpose:** manage profiles (API key + model and settings per role) and OpenRouter API keys; see spend.
+**Purpose:** manage profiles (API key + model and settings per role) and API keys (OpenRouter or Mistral); see spend.
 
 - **Profiles:** `GET /api/settings/profiles` → `default` (profile id), `profiles[]` (`id`, `name`, `key`,
-  `key_name`, `default`, `roles` = settings per role), `definitions` (label, required input/output, default
+  `key_name`, `provider` of that key, `default`, `roles` = settings per role), `definitions` (label, required input/output, default
   settings per role), `setting_choices` (allowed values for `reasoning_effort`, `quality`).
-  - **Add profile** → `POST /api/settings/profiles {name, key}`; starts with the default profile's models.
+  - **Add profile** → `POST /api/settings/profiles {name, key}`; starts with the default profile's models (or the
+    provider's defaults from `models.yaml` when the key is of another provider). Changing a profile's key to
+    another provider resets the models that belong to the old one.
   - per profile: **Make default** → `POST .../profiles/{id}/default`; **Rename or change key** →
     `PATCH .../profiles/{id} {name, key}`; **Remove** → `DELETE .../profiles/{id}`.
-- **API keys:** `GET /api/settings/keys` → `[{id, name, masked (last 4 characters), used_by[]}]`. The secret
-  is never sent to the browser. **Add key** → `POST /api/settings/keys {name, key}` (the first key also creates
-  the profile "Default"); **Rename or replace** → `PATCH /api/settings/keys/{id} {name, key?}`; **Remove** →
+- **API keys:** `GET /api/settings/keys` → `[{id, name, provider, provider_label, masked (last 4 characters),
+  used_by[]}]`. The secret is never sent to the browser. **Add key** → `POST /api/settings/keys {name, key,
+  provider?}` (provider `openrouter` | `mistral`, detected from the key if empty; the first key also creates the
+  profile "Default"); **Rename or replace** → `PATCH /api/settings/keys/{id} {name, key?, provider?}`; **Remove** →
   `DELETE` (refused while a profile uses it).
-- per role: a **model dropdown** from `GET /api/settings/available-models/{role}` (already filtered to models
+- per role: a **model dropdown** from `GET /api/settings/available-models/{role}?provider=` (the profile's
+  provider; already filtered to models
   that can do that role, e.g. vision for spec/reviewer, image output for concept_image), showing name,
   price in/out per 1M tokens, context length; searchable. "Refresh list" → `?refresh=true`.
 - per role: the extra settings from `definitions[role].settings` (temperature, runs, ideas_per_run, keep,
   quality, top_n, reasoning_effort, max_iterations) as appropriate inputs
 - **Save models** (per profile) → `PATCH /api/settings/profiles/{id} {roles: {role: {model, ...}}}`.
 - **Spend:** `GET /api/spend` → `local` (this month: total, calls, by profile, by role, by model, by key) and `keys[]`
-  (`name`, `openrouter`: `usage_monthly`, `limit`, `limit_remaining`, `limit_reset`, or `error`)
+  (`name`, `provider`, `openrouter`: `usage_monthly`, `limit`, `limit_remaining`, `limit_reset`, or `error`; a
+  Mistral key has a `note` instead: Mistral has no usage endpoint, so its spend is the local estimate)
 - server health: `GET /api/health` (`api_keys`, `profiles` = counts)
 
 ## Other endpoints

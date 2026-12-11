@@ -79,7 +79,7 @@ def test_loop_retries_on_error_and_review_fail(root):
 
     broken = "from build123d import *\npart = undefined_name\n"
     llm = FakeLLM(coder_scripts=[broken, GOOD_SCRIPT, GOOD_SCRIPT], reviewer_verdicts=["fail", "pass"])
-    svc = Services(Settings(root=root, openrouter_api_key="t", git_commit=False), llm_factory=lambda secret: llm)
+    svc = Services(Settings(root=root, openrouter_api_key="t", git_commit=False), llm_factory=lambda secret, provider: llm)
     c = TestClient(create_app(svc))
     c.post("/api/projects", json={"name": "p"})
     c.post("/api/projects/p/parts", json={"name": "x", "filament": "PETG-grey"})
@@ -132,13 +132,14 @@ def test_profiles_pick_key_and_models(root):
 
     clients: dict[str, FakeLLM] = {}
 
-    def factory(secret):
+    def factory(secret, provider):
         return clients.setdefault(secret, FakeLLM())
 
     svc = Services(Settings(root=root, openrouter_api_key="sk-env-1234", git_commit=False), llm_factory=factory)
     c = TestClient(create_app(svc))
     assert c.get("/api/settings/keys").json() == [
-        {"id": "main", "name": "Main", "masked": "…1234", "used_by": ["Default"]}]
+        {"id": "main", "name": "Main", "provider": "openrouter", "provider_label": "OpenRouter",
+         "masked": "…1234", "used_by": ["Default"]}]
     prof = c.get("/api/settings/profiles").json()
     assert prof["default"] == "default" and prof["profiles"][0]["key"] == "main"
     assert stat.S_IMODE(os.stat(svc.settings.keys_file).st_mode) == 0o600

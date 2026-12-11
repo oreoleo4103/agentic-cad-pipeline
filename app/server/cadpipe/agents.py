@@ -11,12 +11,12 @@ from .spend import SpendLog
 
 
 class Agents:
-    def __init__(self, llm_factory: Callable[[str], LLM], keys: Keys, prompts_dir: Path, spend: SpendLog):
-        self.llm_factory = llm_factory  # secret -> client
+    def __init__(self, llm_factory: Callable[[str, str], LLM], keys: Keys, prompts_dir: Path, spend: SpendLog):
+        self.llm_factory = llm_factory  # (secret, provider) -> client
         self.keys = keys
         self.prompts_dir = prompts_dir
         self.spend = spend
-        self._clients: dict[str, LLM] = {}
+        self._clients: dict[tuple[str, str], LLM] = {}
 
     @staticmethod
     def profile_of(ctx) -> str | None:
@@ -24,12 +24,12 @@ class Agents:
         return ctx.job.params.get("profile") if ctx else None
 
     def llm(self, profile_id: str | None = None) -> LLM:
-        return self.client(self.keys.secret(profile_id))
+        return self.client(*self.keys.credentials(profile_id))
 
-    def client(self, secret: str) -> LLM:
-        if secret not in self._clients:
-            self._clients[secret] = self.llm_factory(secret)
-        return self._clients[secret]
+    def client(self, secret: str, provider: str = "openrouter") -> LLM:
+        if (secret, provider) not in self._clients:
+            self._clients[(secret, provider)] = self.llm_factory(secret, provider)
+        return self._clients[(secret, provider)]
 
     def role(self, role: str, ctx=None) -> dict[str, Any]:
         return self.keys.role(role, self.profile_of(ctx))

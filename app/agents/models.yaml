@@ -1,4 +1,4 @@
-# Starting models for the first profile (each profile keeps its own copy, edited on the Settings page). OpenRouter model IDs.
+# Starting models for a new profile (each profile keeps its own copy, edited on the Settings page). `roles` are OpenRouter model IDs.
 roles:
   brainstorm:
     model: anthropic/claude-sonnet-5.5
@@ -22,3 +22,19 @@ roles:
   reviewer:
     model: anthropic/claude-sonnet-5.5
     reasoning_effort: medium
+
+# Starting models for a profile whose key is a Mistral key (Mistral's own model IDs, no vendor/ prefix).
+# Concept image: Mistral draws images with its built-in image tool; the model here is the chat model that calls it.
+mistral:
+  brainstorm:
+    model: mistral-large-latest
+  idea_filter:
+    model: mistral-small-latest
+  concept_image:
+    model: mistral-medium-latest
+  spec:
+    model: mistral-large-latest
+  coder:
+    model: devstral-medium-latest
+  reviewer:
+    model: mistral-medium-latest

@@ -107,4 +107,4 @@ def fake_llm() -> FakeLLM:
 @pytest.fixture
 def svc(root: Path, fake_llm: FakeLLM) -> Services:
     s = Settings(root=root, openrouter_api_key="test", git_commit=False, runner_timeout=120)
-    return Services(s, llm_factory=lambda secret: fake_llm)
+    return Services(s, llm_factory=lambda secret, provider: fake_llm)
