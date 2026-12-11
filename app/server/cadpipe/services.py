@@ -35,7 +35,8 @@ class Services:
         # one model list per provider, fetched with any key of that provider
         self.catalog = ModelCatalog(s.state_dir, lambda provider: self.llm_factory(
             self.keys.provider_secret(provider), provider), self.mistral_prices)
-        self.agents = Agents(self.llm_factory, self.keys, s.prompts_dir, self.spend)
+        self.agents = Agents(self.llm_factory, self.keys, s.prompts_dir, self.spend,
+                             reference_limit=self.catalog.reference_limit)
         self.photos = Photos(self.repo)
         self.cad = CadLoop(s, self.repo, self.agents, self.photos)
         self.ideation = Ideation(self.repo, self.agents, self.photos)

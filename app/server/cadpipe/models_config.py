@@ -73,6 +73,11 @@ class ModelCatalog:
         client = self.client_factory(provider)
         if provider == "openrouter":
             data = {"fetched": time.time(), "text": client.list_models(), "image": client.list_models("image")}
+            try:  # the image list with parameters: which models take reference images
+                data["image_params"] = {m["id"]: m.get("supported_parameters") or {}
+                                        for m in client.list_image_models()}
+            except Exception:  # noqa: BLE001
+                data["image_params"] = {}
         else:
             data = {"fetched": time.time(), "text": client.list_models()}
         f.write_text(json.dumps(data))
@@ -123,8 +128,14 @@ class ModelCatalog:
                     out.append(s)
             return sorted(out, key=lambda s: s["id"])
         if spec["output"] == "image":
-            models = data.get("image", [])
-            return [self._summary(m) for m in models]
+            params = data.get("image_params") or {}
+            out = []
+            for m in data.get("image", []):
+                s = self._summary(m)
+                refs = (params.get(m.get("id")) or {}).get("input_references")
+                s["references"] = int(refs.get("max") or 0) if isinstance(refs, dict) else (0 if params else None)
+                out.append(s)
+            return out
         out = []
         for m in data.get("text", []):
             s = self._summary(m)
@@ -133,3 +144,14 @@ class ModelCatalog:
             if "text" in outs and set(spec["input"]) <= ins:
                 out.append(s)
         return sorted(out, key=lambda s: s["id"] or "")
+
+    def reference_limit(self, model: str) -> int | None:
+        """How many reference images an OpenRouter image model takes (0 = none), None if unknown."""
+        try:
+            params = self._load(False, "openrouter").get("image_params") or {}
+        except Exception:  # noqa: BLE001
+            return None
+        if model not in params:
+            return None
+        refs = params[model].get("input_references")
+        return int(refs.get("max") or 0) if isinstance(refs, dict) else 0

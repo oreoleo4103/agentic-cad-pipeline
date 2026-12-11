@@ -20,21 +20,46 @@ def test_detect_provider():
     assert detect_provider("sk-or-v1-" + "a" * 64) == "openrouter"
 
 
-def test_profiles_follow_the_key_provider(root):
+def test_profiles_pick_a_key_per_role(root):
     mc = ModelsConfig(root / "app" / "agents" / "models.yaml")
     keys = Keys(root / "app" / ".state" / "keys.yaml", mc, env_key="sk-or-v1-env")
     assert keys.add_key("Mistral", MISTRAL_KEY)["provider"] == "mistral"
-    # a new profile on a Mistral key starts from Mistral's defaults, not the (OpenRouter) default profile's
+    # a new profile on a Mistral key starts from Mistral's defaults on every role
     m = keys.add_profile("Mistral", "mistral")
-    assert m["provider"] == "mistral" and m["roles"]["coder"]["model"] == mc.load("mistral")["coder"]["model"]
-    assert all("/" not in r["model"] for r in m["roles"].values())
-    assert keys.credentials("mistral") == (MISTRAL_KEY, "mistral")
-    # switching the default profile to the Mistral key replaces its OpenRouter models, keeps the other settings
-    keys.update_profile("default", roles={"coder": {"max_iterations": 2}})
-    keys.update_profile("default", key_id="mistral")
-    assert keys.role("coder") == {**mc.load("mistral")["coder"], "max_iterations": 2,
-                                  "reasoning_effort": "medium"}
+    assert {r["provider"] for r in m["roles"].values()} == {"mistral"} and m["keys"] == ["Mistral"]
+    assert m["roles"]["coder"]["model"] == mc.load("mistral")["coder"]["model"]
+    assert keys.credentials("coder", "mistral") == (MISTRAL_KEY, "mistral")
+    # one role on the OpenRouter key: its model resets to OpenRouter's default, the rest stay on Mistral
+    p = keys.update_profile("mistral", roles={"concept_image": {"key": "main"}})
+    assert p["roles"]["concept_image"]["provider"] == "openrouter"
+    assert p["roles"]["concept_image"]["model"] == mc.load()["concept_image"]["model"]
+    assert p["roles"]["coder"]["provider"] == "mistral" and sorted(p["keys"]) == ["Main", "Mistral"]
+    assert keys.credentials("concept_image", "mistral") == ("sk-or-v1-env", "openrouter")
+    # both keys are in use now
+    assert {k["id"]: k["used_by"] for k in keys.list_keys()} == {"main": ["Default", "Mistral"],
+                                                                 "mistral": ["Mistral"]}
+    # key + model in one go keeps the model; a whole-profile key switch keeps other settings
+    keys.update_profile("default", roles={"coder": {"key": "mistral", "model": "codestral-latest", "max_iterations": 2}})
+    assert keys.role("coder")["model"] == "codestral-latest" and keys.role("coder")["max_iterations"] == 2
+    keys.update_profile("default", key_id="main")
+    assert keys.role("coder")["model"] == mc.load()["coder"]["model"] and keys.role("coder")["max_iterations"] == 2
     assert keys.provider_secret("mistral") == MISTRAL_KEY and keys.provider_secret("openrouter") == "sk-or-v1-env"
+
+
+def test_one_key_profiles_migrate_to_a_key_per_role(root):
+    import yaml
+
+    f = root / "app" / ".state" / "keys.yaml"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(yaml.safe_dump({"keys": [{"id": "or", "name": "OR", "provider": "openrouter", "key": "sk-or-v1-x"}],
+                                 "default_profile": "p",
+                                 "profiles": [{"id": "p", "name": "P", "key": "or",
+                                               "roles": {"coder": {"model": "a/coder"}}}]}))
+    keys = Keys(f, ModelsConfig(root / "app" / "agents" / "models.yaml"))
+    assert all(r["key"] == "or" for r in keys.list_profiles()["profiles"][0]["roles"].values())
+    assert keys.role("coder")["model"] == "a/coder"
+    saved = yaml.safe_load(f.read_text())["profiles"][0]
+    assert "key" not in saved and saved["roles"]["image_brief"]["key"] == "or"
 
 
 def test_old_mistral_key_with_openrouter_models_is_fixed_on_start(root):

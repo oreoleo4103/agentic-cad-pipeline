@@ -257,7 +257,7 @@ export function ModelField({ role, value, provider = "openrouter" }) {
     }
   }
   return (
-    <div>
+    <div class="modelfield">
       <label>
         Model
         <input
@@ -285,6 +285,10 @@ export function ModelField({ role, value, provider = "openrouter" }) {
             {model.name} · Input {model.price_in_per_m ?? "—"} / output{" "}
             {model.price_out_per_m ?? "—"} USD per 1M · {model.context ?? "—"}{" "}
             tokens
+            {model.references != null &&
+              (model.references
+                ? " · takes up to " + model.references + " reference photos"
+                : " · no reference photos")}
           </small>
         </p>
       )}
@@ -295,21 +299,44 @@ export function ModelField({ role, value, provider = "openrouter" }) {
     </div>
   );
 }
-export function RoleFields({ role, cfg, provider }) {
+export function RoleFields({ role, cfg, keys }) {
   const { meta } = useApp(),
-    def = meta.roles[role];
+    def = meta.roles[role],
+    [keyId, setKey] = useState(cfg?.key),
+    provider = keys?.find((k) => k.id === keyId)?.provider || cfg?.provider;
   return (
     <fieldset>
       <legend>{def.label}</legend>
       <small>
         {def.input.join(" + ")} input · {def.output} output
       </small>
-      <ModelField role={role} value={cfg?.model} provider={provider} />
+      <div class="keymodel">
+        <label>
+          Key
+          <select
+            name={role + ".key"}
+            onChange={(e) => setKey(e.currentTarget.value)}
+          >
+            {(keys || []).map((k) => (
+              <option value={k.id} selected={k.id === keyId}>
+                {k.name} ({k.provider_label})
+              </option>
+            ))}
+          </select>
+        </label>
+        <ModelField
+          key={provider}
+          role={role}
+          value={provider === cfg?.provider ? cfg?.model : ""}
+          provider={provider}
+        />
+      </div>
       {provider === "mistral" && role === "concept_image" && (
         <p>
           <small class="muted">
-            Mistral draws with its built-in image tool. Pick the chat model
-            that calls it; quality has no effect here.
+            Mistral draws with its built-in image tool: pick the chat model
+            that calls it. It can't take reference photos, so in a project with
+            photos the image fails; use an OpenRouter key here for that.
           </small>
         </p>
       )}
@@ -344,7 +371,7 @@ export function roleValues(values) {
   for (const [key, val] of Object.entries(values)) {
     if (!key.includes(".") || val === "") continue;
     const [role, k] = key.split(".");
-    (roles[role] ??= {})[k] = ["model", "reasoning_effort", "quality"].includes(
+    (roles[role] ??= {})[k] = ["key", "model", "reasoning_effort", "quality"].includes(
       k,
     )
       ? val
@@ -377,13 +404,15 @@ export function ProfilePick({ roles, value, onChange }) {
       </select>
       {current && (
         <small>
-          Key {current.key_name || "—"} ·{" "}
           {roles
             .map(
               (r) =>
                 state.data.definitions[r].label +
                 ": " +
-                (current.roles[r]?.model || "—"),
+                (current.roles[r]?.model || "—") +
+                " (" +
+                (current.roles[r]?.key_name || "no key") +
+                ")",
             )
             .join(" · ")}
         </small>

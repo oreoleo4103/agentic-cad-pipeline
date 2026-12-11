@@ -2,7 +2,9 @@
 
 API notes (checked against OpenRouter docs, Dec 2026):
 - Chat: POST /chat/completions (OpenAI-compatible). `usage.cost` is included in every response.
-- Images: POST /images with {model, prompt, ...} -> data[i].b64_json, usage.cost.
+- Images: POST /images with {model, prompt, quality?, input_references?} -> data[i].b64_json, usage.cost.
+  input_references = [{"type": "image_url", "image_url": {"url": "data:image/...;base64,..."}}].
+  GET /images/models -> supported_parameters.input_references {min, max} (absent = no reference images).
 - Models: GET /models (filter output_modalities=image for image models).
 - Key: GET /key -> data.usage, usage_monthly, limit, limit_remaining.
 """
@@ -42,7 +44,8 @@ class LLM(Protocol):
     def chat(self, model: str, messages: list[dict[str, Any]], *, temperature: float | None = None,
              reasoning_effort: str | None = None, json_mode: bool = False) -> ChatResult: ...
 
-    def image(self, model: str, prompt: str, *, quality: str | None = None) -> ImageResult: ...
+    def image(self, model: str, prompt: str, *, quality: str | None = None,
+              references: list[str] | None = None) -> ImageResult: ...
 
 
 def image_part(path: Path) -> dict[str, Any]:
@@ -116,10 +119,12 @@ class OpenRouterClient:
         return ChatResult(text=choices[0]["message"].get("content") or "", cost=float(usage.get("cost") or 0),
                           model=data.get("model", model), usage=usage)
 
-    def image(self, model, prompt, *, quality=None) -> ImageResult:
+    def image(self, model, prompt, *, quality=None, references=None) -> ImageResult:
         body: dict[str, Any] = {"model": model, "prompt": prompt}
         if quality:
             body["quality"] = quality
+        if references:
+            body["input_references"] = [{"type": "image_url", "image_url": {"url": u}} for u in references]
         data = self._post("/images", body)
         items = data.get("data") or []
         if not items or not items[0].get("b64_json"):
@@ -132,6 +137,12 @@ class OpenRouterClient:
     def list_models(self, output_modalities: str | None = None) -> list[dict[str, Any]]:
         params = {"output_modalities": output_modalities} if output_modalities else None
         r = self.http.get(f"{self.base_url}/models", params=params)
+        r.raise_for_status()
+        return r.json().get("data", [])
+
+    def list_image_models(self) -> list[dict[str, Any]]:
+        """Image models with their parameters (incl. input_references)."""
+        r = self.http.get(f"{self.base_url}/images/models")
         r.raise_for_status()
         return r.json().get("data", [])
 

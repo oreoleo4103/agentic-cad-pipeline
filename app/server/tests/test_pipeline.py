@@ -141,12 +141,13 @@ def test_profiles_pick_key_and_models(root):
         {"id": "main", "name": "Main", "provider": "openrouter", "provider_label": "OpenRouter",
          "masked": "…1234", "used_by": ["Default"]}]
     prof = c.get("/api/settings/profiles").json()
-    assert prof["default"] == "default" and prof["profiles"][0]["key"] == "main"
+    assert prof["default"] == "default" and prof["profiles"][0]["keys"] == ["Main"]
+    assert {r["key"] for r in prof["profiles"][0]["roles"].values()} == {"main"}
     assert stat.S_IMODE(os.stat(svc.settings.keys_file).st_mode) == 0o600
 
     assert c.post("/api/settings/keys", json={"name": "Side", "key": "sk-side-9999"}).json()["id"] == "side"
     cheap = c.post("/api/settings/profiles", json={"name": "Cheap tests", "key": "side"}).json()
-    assert cheap["id"] == "cheap-tests" and not cheap["default"] and cheap["key_name"] == "Side"
+    assert cheap["id"] == "cheap-tests" and not cheap["default"] and cheap["keys"] == ["Side"]
     assert cheap["roles"]["coder"]["model"] == prof["profiles"][0]["roles"]["coder"]["model"]  # copied
     c.patch("/api/settings/profiles/cheap-tests",
             json={"roles": {r: {"model": f"cheap/{r}"} for r in ("spec", "coder", "reviewer")}})
@@ -207,8 +208,8 @@ def test_profiles_migrate_from_per_key_models(root):
         {"id": "b", "name": "B", "key": "sk-b", "roles": {"coder": {"model": "b/coder"}}}]}))
     keys = Keys(f, ModelsConfig(root / "app" / "agents" / "models.yaml"), env_key="sk-ignored")
     profs = keys.list_profiles()
-    assert profs["default"] == "b" and [(p["name"], p["key"]) for p in profs["profiles"]] == [("A", "a"), ("B", "b")]
-    assert keys.role("coder")["model"] == "b/coder" and keys.secret() == "sk-b"
+    assert profs["default"] == "b" and [(p["name"], p["keys"]) for p in profs["profiles"]] == [("A", ["A"]), ("B", ["B"])]
+    assert keys.role("coder")["model"] == "b/coder" and keys.credentials("coder") == ("sk-b", "openrouter")
     assert "roles" not in f.read_text().split("profiles:")[0]  # keys are credentials only now
 
 
@@ -334,7 +335,8 @@ def test_own_idea(svc, fake_llm):
     before = next(i for i in c.get("/api/projects/desk/ideas").json() if i["id"] == own["id"])
     prompts = []
     orig_image = fake_llm.image
-    fake_llm.image = lambda model, prompt, quality=None: (prompts.append(prompt), orig_image(model, prompt))[1]
+    fake_llm.image = lambda model, prompt, quality=None, references=None: (prompts.append(prompt),
+                                                                          orig_image(model, prompt))[1]
     c.post(f"/api/projects/desk/ideas/{own['id']}/image")
     _wait(svc)
     after = next(i for i in c.get("/api/projects/desk/ideas").json() if i["id"] == own["id"])
@@ -410,7 +412,10 @@ def test_image_brief_between_idea_and_image(svc, fake_llm):
     images = [x for x in content if x.get("type") == "image_url"]
     labels = " ".join(x["text"] for x in content if x.get("type") == "text")
     assert len(images) == 1 and "Black monitor-arm pole" in labels and "Unrelated shelf" not in labels.split("# Photos")[-1]
-    assert rec["image_brief"] and fake_llm.image_prompts[-1] == rec["image_brief"]
+    assert rec["image_brief"] and fake_llm.image_prompts[-1].startswith(rec["image_brief"])
+    # the image model gets the same photo as a reference, with a note on how to use it
+    assert len(fake_llm.image_refs[-1]) == 1 and fake_llm.image_refs[-1][0].startswith("data:image/")
+    assert "IMG-1: Black monitor-arm pole" in fake_llm.image_prompts[-1].split(rec["image_brief"])[1]
 
     # an idea that names no photo: the brief model gets the project photos to find the spot itself
     other = c.post("/api/projects/desk/ideas", json={"title": "Cover for the monitor holder",
@@ -427,13 +432,13 @@ def test_image_brief_between_idea_and_image(svc, fake_llm):
     n = len(fake_llm.user_content["image_brief"])
     c.post(f"/api/projects/desk/ideas/{own['id']}/image")
     _wait(svc)
-    assert len(fake_llm.user_content["image_brief"]) == n and fake_llm.image_prompts[-1] == rec["image_brief"]
+    assert len(fake_llm.user_content["image_brief"]) == n and fake_llm.image_prompts[-1].startswith(rec["image_brief"])
 
     # LK edits the brief by hand -> used as is
     c.patch(f"/api/projects/desk/ideas/{own['id']}", json={"image_brief": "A red hook on a black pole."})
     c.post(f"/api/projects/desk/ideas/{own['id']}/image")
     _wait(svc)
-    assert fake_llm.image_prompts[-1] == "A red hook on a black pole." and len(fake_llm.user_content["image_brief"]) == n
+    assert fake_llm.image_prompts[-1].startswith("A red hook on a black pole.") and len(fake_llm.user_content["image_brief"]) == n
 
     # rebrief -> a fresh brief replaces the hand-written one
     c.post(f"/api/projects/desk/ideas/{own['id']}/image", json={"rebrief": True})
@@ -454,3 +459,31 @@ def test_image_brief_between_idea_and_image(svc, fake_llm):
     c.post(f"/api/projects/desk/ideas/{own['id']}/image")
     _wait(svc)
     assert "Headphone hook" in fake_llm.image_prompts[-1]
+
+
+def test_reference_photos_need_a_key_and_model_that_take_them(svc, fake_llm):
+    """With photos, the image job sends them as references; a Mistral key or a model without image input is a
+    clear error, not a quiet text-only image."""
+    c = TestClient(create_app(svc))
+    c.post("/api/projects", json={"name": "desk"})
+    c.post("/api/projects/desk/photos", files={"file": ("a.jpg", _jpeg(40, 30), "image/jpeg")},
+           data={"caption": "The desk"})
+    c.post("/api/settings/keys", json={"name": "Mistral", "key": "B" * 32})
+    c.patch("/api/settings/profiles/default", json={"roles": {"concept_image": {"key": "mistral"}}})
+    job = c.post("/api/projects/desk/ideas", json={"title": "Hook", "generate_image": True}).json()["job"]
+    _wait(svc)
+    j = c.get(f"/api/jobs/{job['id']}").json()
+    assert j["status"] == "failed" and "Mistral key 'Mistral'" in j["error"] and "OpenRouter key" in j["error"]
+
+    c.patch("/api/settings/profiles/default", json={"roles": {"concept_image": {"key": "main"}}})
+    svc.agents.reference_limit = lambda model: 0
+    idea = c.get("/api/projects/desk/ideas").json()[0]["id"]
+    job = c.post(f"/api/projects/desk/ideas/{idea}/image", json={}).json()
+    _wait(svc)
+    j = c.get(f"/api/jobs/{job['id']}").json()
+    assert j["status"] == "failed" and "doesn't accept reference photos" in j["error"]
+
+    svc.agents.reference_limit = lambda model: 4
+    job = c.post(f"/api/projects/desk/ideas/{idea}/image", json={}).json()
+    _wait(svc)
+    assert c.get(f"/api/jobs/{job['id']}").json()["status"] == "done" and len(fake_llm.image_refs[-1]) == 1

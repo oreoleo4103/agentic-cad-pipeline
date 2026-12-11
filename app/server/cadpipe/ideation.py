@@ -107,7 +107,16 @@ class Ideation:
             except Exception as e:  # noqa: BLE001  the image still works from the idea text alone
                 ctx.log(f"Image brief failed for {rec['id']}, using the idea text: {e}")
         ctx.step(f"Concept image: {rec['title']}")
-        img = self.agents.image(rec.get("image_brief") or self._image_prompt(rec), ctx=ctx, project=p)
+        prompt = rec.get("image_brief") or self._image_prompt(rec)
+        parts = self._idea_photos(p, rec)[1]
+        refs = [x["image_url"]["url"] for x in parts if x.get("type") == "image_url"]
+        if refs:  # LK's real room: the image model draws the part into it
+            labels = "; ".join(x["text"] for x in parts if x.get("type") == "text")
+            prompt += (f"\n\nThe {len(refs)} reference image(s) are LK's real room, in this order: {labels}. "
+                       "Put the part into that real scene where the description says, matching the photo's "
+                       "perspective, light and colours; keep everything else as it is in the photo. A drawing "
+                       "among them only explains a shape: don't copy the paper into the image.")
+        img = self.agents.image(prompt, references=refs or None, ctx=ctx, project=p)
         fname = f"{rec['id']}.{'jpg' if 'jpeg' in img.media_type else img.media_type.split('/')[-1]}"
         d = self.repo.ideas_dir(p)
         (d / fname).write_bytes(img.data)
@@ -126,7 +135,7 @@ class Ideation:
         filament = next((f"{f['name']} {f['notes']}".strip() for f in self.repo.filaments()
                          if f["name"] == rec.get("filament")), None)
         context = self.repo.read_context(p)
-        named = self.photos.referenced(p, json.dumps(idea), context)
+        named, parts = self._idea_photos(p, rec)
         text = (f"# Idea\n```json\n{json.dumps(idea, indent=1, ensure_ascii=False)}\n```\n\n"
                 f"# Filament\n{filament or rec.get('filament') or '(not chosen: pick a plain colour from the list)'}\n\n"
                 f"# Available filaments\n" + ("\n".join(f"- {f['name']} {f['notes']}" for f in self.repo.filaments())
@@ -135,12 +144,10 @@ class Ideation:
                 f"# Project context\n{context}\n\n"
                 + (f"{t}\n\n" if (t := self.photos.context_text(p)) else ""))
         content: list[dict[str, Any]] = [{"type": "text", "text": text}]
-        if named:  # the idea or the context names photos: exactly those, the image must match that spot
-            parts = self.photos.content_parts(p, limit=4, prefer=named, only=named)
+        if named:
             head = ("# Photos the idea or the context refers to (label + description, then photo). "
                     "The part goes into the place shown here.")
-        else:  # nothing named: the project's photos, so the setting comes from what LK's room really looks like
-            parts = self.photos.content_parts(p, limit=4)
+        else:
             head = ("# Project photos (label + description, then photo). The idea names none of them: find the spot "
                     "the idea is about in them; a photo that doesn't show it is only there for the room's look.")
         if parts:
@@ -219,6 +226,16 @@ class Ideation:
             f"# Existing parts\n" + ("\n".join(existing) or "(none)") + "\n\n"
             f"# Earlier ideas (don't repeat)\n" + ("\n".join(old) or "(none)")
         )
+
+    def _idea_photos(self, p: str, rec: dict[str, Any]) -> tuple[list[str], list[dict[str, Any]]]:
+        """Photos for an idea's brief and image: the ones the idea or the context names as IMG-n (exactly
+        those), else the project's newest 4. Returns (named labels, label + image content parts)."""
+        idea = json.dumps({k: rec.get(k) for k in ("title", "summary", "printed_parts", "orientation",
+                                                   "structure_notes")})
+        named = self.photos.referenced(p, idea, self.repo.read_context(p))
+        if named:
+            return named, self.photos.content_parts(p, limit=4, prefer=named, only=named)
+        return [], self.photos.content_parts(p, limit=4)
 
     @staticmethod
     def _image_prompt(rec: dict[str, Any]) -> str:

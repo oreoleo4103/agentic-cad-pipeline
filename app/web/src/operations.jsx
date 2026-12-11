@@ -229,11 +229,12 @@ function ProviderSelect({ value, detect }) {
     </label>
   );
 }
-function KeySelect({ keys, value }) {
+function KeySelect({ keys, value, keep }) {
   return (
     <label>
-      API key
-      <select name="key" required>
+      {keep ? "Key for all stages" : "API key"}
+      <select name="key" required={!keep}>
+        {keep && <option value="">Keep each stage's key</option>}
         {keys.map((k) => (
           <option value={k.id} selected={k.id === value}>
             {k.name} ({k.provider_label}) {k.masked}
@@ -252,10 +253,7 @@ function ProfileCard({ x, data, keys }) {
       <summary>
         {x.name}
         {x.default && <Chip>default</Chip>}
-        <small>
-          key {x.key_name || "missing"}
-          {x.provider === "mistral" && " · Mistral"}
-        </small>
+        <small>keys {x.keys.join(", ")}</small>
       </summary>
       <div class="row">
         {!x.default && (
@@ -270,7 +268,7 @@ function ProfileCard({ x, data, keys }) {
           </Action>
         )}
         <button type="button" onClick={() => edit(true)}>
-          Rename or change key
+          Rename or set one key
         </button>
         <Action
           run={async () => {
@@ -289,7 +287,7 @@ function ProfileCard({ x, data, keys }) {
             primary
             label="Save"
             submit={async (v) => {
-              await api(url, "PATCH", { name: v.name, key: v.key });
+              await api(url, "PATCH", { name: v.name, key: v.key || null });
               edit(false);
               refresh();
               notify("Profile saved");
@@ -299,7 +297,11 @@ function ProfileCard({ x, data, keys }) {
               Name
               <input name="name" required defaultValue={x.name} />
             </label>
-            <KeySelect keys={keys} value={x.key} />
+            <KeySelect keys={keys} keep />
+            <small class="muted">
+              Puts this key on every stage. A stage that switches provider
+              gets that provider's default model.
+            </small>
           </Form>
         </Dialog>
       )}
@@ -313,12 +315,7 @@ function ProfileCard({ x, data, keys }) {
         }}
       >
         {Object.keys(data.definitions).map((role) => (
-          <RoleFields
-            key={role}
-            role={role}
-            cfg={x.roles[role]}
-            provider={x.provider}
-          />
+          <RoleFields key={role} role={role} cfg={x.roles[role]} keys={keys} />
         ))}
       </Form>
     </details>
@@ -407,8 +404,9 @@ export function Settings() {
             <h2>Profiles</h2>
           </div>
           <p class="muted">
-            A profile is an API key plus a model for every stage. Runs use the
-            default profile unless you pick another one.
+            A profile is a key and a model for every stage; stages can use
+            different keys. Runs use the default profile unless you pick
+            another one.
           </p>
           {profiles.data && keys.data ? (
             <>

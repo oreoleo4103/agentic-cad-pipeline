@@ -77,14 +77,21 @@ State lives in `part.yaml` in the part folder. There is no database; the API sca
 - **Cost** comes from `usage.cost` in every response and is logged per call (`app/.state/spend.jsonl`),
   per iteration (`history.jsonl`) and per part (`part.yaml`). Account totals from `/api/v1/key`. Mistral only
   reports tokens, so its cost is estimated from `app/agents/mistral_prices.yaml` (no account totals).
-- **API keys and profiles:** several API keys (name + provider + secret). A **profile** is a name, one of those
-  keys, and a model + settings per role. Several profiles can share a key. Both are managed on the Settings
+- **API keys and profiles:** several API keys (name + provider + secret). A **profile** is a name and, per
+  role, a key + model + settings, so one profile can mix providers (e.g. Mistral for text, OpenRouter for
+  concept images). Several profiles can share a key. Both are managed on the Settings
   page and stored in `app/.state/keys.yaml` (gitignored, mode 600; the browser only sees the last 4
   characters of a key). One profile is the default. Ideas and CAD runs can pick a profile; the job stores it,
-  and every call in that run uses that profile's key and models. No per-run model tweaks. Concept images
+  and every call in that run uses that profile's key and model for its role. No per-run model tweaks. Concept images
   on demand use the profile picked on the Ideas page.
 - **Starting models:** `app/agents/models.yaml` (versioned) gives the starting models per provider; a new
-  profile copies the default one if it uses the same provider. On first start an `OPENROUTER_API_KEY` from the environment is imported as the key
+  profile copies the default profile's model for each role on the same provider. A role switched to a key of
+  another provider gets that provider's default model.
+- **Reference photos for concept images:** the image call gets the same project photos as the Image brief
+  (named IMG-n, else the newest 4) as `input_references`, so the part is drawn into the real room. That needs
+  an OpenRouter key and an image model that takes input images (`supported_parameters.input_references` in
+  `/api/v1/images/models`); otherwise the image job fails with an error saying so. Mistral's image tool takes
+  text only. On first start an `OPENROUTER_API_KEY` from the environment is imported as the key
   "main" with a profile "Default".
 
 ### Roles

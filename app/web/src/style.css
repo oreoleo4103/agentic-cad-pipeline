@@ -941,3 +941,19 @@ details.brief {
 details.brief textarea {
   width: 100%;
 }
+
+/* key + model side by side on a profile's stage (stacked on phones) */
+.keymodel {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) 2fr;
+  gap: 0.75rem;
+  align-items: start;
+}
+.keymodel select {
+  width: 100%;
+}
+@media (max-width: 640px) {
+  .keymodel {
+    grid-template-columns: 1fr;
+  }
+}

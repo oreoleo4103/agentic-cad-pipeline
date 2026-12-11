@@ -107,8 +107,11 @@ class MistralClient:
                           model=data.get("model", model), usage=usage)
 
     # ---------- images ----------
-    def image(self, model, prompt, *, quality=None) -> ImageResult:
-        """`model` is the chat model that calls Mistral's image tool. `quality` has no equivalent and is ignored."""
+    def image(self, model, prompt, *, quality=None, references=None) -> ImageResult:
+        """`model` is the chat model that calls Mistral's image tool. `quality` has no equivalent and is ignored.
+        The tool only takes a text prompt, so reference images are refused."""
+        if references:
+            raise LLMError("Mistral's image tool can't take reference photos")
         data = None
         if self._inline_images:
             r = self._send("POST", "/conversations", {

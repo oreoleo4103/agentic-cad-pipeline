@@ -51,6 +51,7 @@ class FakeLLM:
         self.calls: list[tuple[str, str]] = []
         self.user_content: dict[str, list] = {}  # role -> user message content of each call
         self.image_prompts: list[str] = []
+        self.image_refs: list[list[str]] = []
 
     def chat(self, model, messages, *, temperature=None, reasoning_effort=None, json_mode=False):
         system = messages[0]["content"]
@@ -85,9 +86,10 @@ class FakeLLM:
         self.user_content.setdefault(role, []).append(messages[-1]["content"])
         return ChatResult(text=text, cost=0.01, model=model)
 
-    def image(self, model, prompt, *, quality=None):
+    def image(self, model, prompt, *, quality=None, references=None):
         self.calls.append(("concept_image", model))
         self.image_prompts.append(prompt)
+        self.image_refs.append(references or [])
         return ImageResult(data=PNG, media_type="image/png", cost=0.02)
 
     def key_info(self):
