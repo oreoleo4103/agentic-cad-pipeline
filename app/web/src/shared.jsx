@@ -379,44 +379,39 @@ export function roleValues(values) {
   }
   return roles;
 }
-// Which profile (API key + model per role) a run uses. Hidden with only one profile.
-// Uncontrolled inside a form (field "profile"), or controlled with value + onChange (null = default).
-export function ProfilePick({ roles, value, onChange }) {
-  const { rev } = useApp(),
+// The profile every job uses (server-wide default, so all devices agree). Lives in the header.
+export function HeaderProfile() {
+  const { rev, refresh, notify } = useApp(),
     state = useData("/api/settings/profiles", rev),
-    profiles = state.data?.profiles || [],
-    [own, setOwn] = useState(null),
-    picked = onChange ? value : own,
-    pick = onChange || setOwn;
-  if (profiles.length < 2) return null;
-  const current =
-    profiles.find((x) => x.id === picked) || profiles.find((x) => x.default);
+    profiles = state.data?.profiles || [];
+  useEffect(() => {
+    // another device may have switched the profile: refetch when this tab comes back
+    const back = () => document.visibilityState === "visible" && refresh();
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, []);
+  if (!profiles.length) return null;
+  const current = profiles.find((x) => x.default);
   return (
-    <label>
-      Profile
-      <select name="profile" onChange={(e) => pick(e.currentTarget.value)}>
+    <label class="profilepick" title="Profile used for everything you start">
+      <span>Profile</span>
+      <select
+        onChange={async (e) => {
+          const id = e.currentTarget.value;
+          try {
+            await api("/api/settings/profiles/" + id + "/default", "POST");
+            refresh();
+          } catch (err) {
+            notify(err.message, true);
+          }
+        }}
+      >
         {profiles.map((x) => (
           <option value={x.id} selected={x.id === current?.id}>
             {x.name}
-            {x.default ? " (default)" : ""}
           </option>
         ))}
       </select>
-      {current && (
-        <small>
-          {roles
-            .map(
-              (r) =>
-                state.data.definitions[r].label +
-                ": " +
-                (current.roles[r]?.model || "—") +
-                " (" +
-                (current.roles[r]?.key_name || "no key") +
-                ")",
-            )
-            .join(" · ")}
-        </small>
-      )}
     </label>
   );
 }

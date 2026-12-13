@@ -6,7 +6,8 @@
 - [x] Decisions:
   - OpenRouter or Mistral, direct API calls per role (no OpenCode, no subscription workarounds)
   - Several API keys, each OpenRouter or Mistral; profiles = key + model per role, so a profile can mix
-    providers (Settings page, `app/.state/keys.yaml`); a run picks a profile, no per-run model tweaks
+    providers (Settings page, `app/.state/keys.yaml`); one profile picker at the top right of every page
+    applies to everything; no per-run model tweaks
   - Concept images get the project photos as reference images (OpenRouter image models with input images)
   - Print queue = STLs in an output folder outside the repo (`CADPIPE_PRINT_OUT`,
     `<filament>/<project>/`), synced one way to my devices via Nextcloud; filaments in `print/filaments.md`

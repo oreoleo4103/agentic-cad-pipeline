@@ -256,17 +256,6 @@ function ProfileCard({ x, data, keys }) {
         <small>keys {x.keys.join(", ")}</small>
       </summary>
       <div class="row">
-        {!x.default && (
-          <Action
-            run={async () => {
-              await api(url + "/default", "POST");
-              refresh();
-              notify(x.name + " is now the default profile");
-            }}
-          >
-            Make default
-          </Action>
-        )}
         <button type="button" onClick={() => edit(true)}>
           Rename or set one key
         </button>
@@ -405,8 +394,8 @@ export function Settings() {
           </div>
           <p class="muted">
             A profile is a key and a model for every stage; stages can use
-            different keys. Runs use the default profile unless you pick
-            another one.
+            different keys. Everything you start uses the profile picked at
+            the top right.
           </p>
           {profiles.data && keys.data ? (
             <>

@@ -9,6 +9,7 @@ import {
   Feedback,
   projLink,
   partLink,
+  HeaderProfile,
 } from "./shared";
 import { Projects, Project } from "./projects";
 import { Part } from "./part";
@@ -142,6 +143,7 @@ function Shell() {
             Worker idle
           </span>
         )}
+        <HeaderProfile />
       </header>
       <main id="content" tabIndex="-1">
         {notice && (

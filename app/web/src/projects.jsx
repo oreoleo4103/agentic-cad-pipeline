@@ -15,7 +15,6 @@ import {
   usd,
   Editor,
   Action,
-  ProfilePick,
   JobPanel,
   active,
   Icon,
@@ -166,7 +165,7 @@ export function Projects() {
   );
 }
 // An idea I write down myself, e.g. sparked by a generated one. Stored as an idea card, not in the context.
-function IdeaDialog({ root, idea, close, done, profile }) {
+function IdeaDialog({ root, idea, close, done }) {
   const { track, refresh, notify } = useApp(),
     editing = !!idea;
   return (
@@ -186,7 +185,6 @@ function IdeaDialog({ root, idea, close, done, profile }) {
               title: v.title,
               summary: v.summary,
               generate_image: v.generate_image === "on",
-              profile,
             });
             if (r.job) track(r.job);
             notify(r.job ? "Idea saved, generating image" : "Idea saved");
@@ -229,25 +227,6 @@ function IdeaDialog({ root, idea, close, done, profile }) {
     </Dialog>
   );
 }
-// One profile for everything started on the Ideas page: generating ideas, briefs and images.
-function ProfileBar({ value, onChange }) {
-  const { rev } = useApp(),
-    state = useData("/api/settings/profiles", rev);
-  if ((state.data?.profiles || []).length < 2) return null;
-  return (
-    <section class="panel profilebar">
-      <ProfilePick
-        roles={["brainstorm", "idea_filter", "image_brief", "concept_image"]}
-        value={value}
-        onChange={onChange}
-      />
-      <small class="muted">
-        Used for everything you start on this page: generating ideas, image
-        briefs and images.
-      </small>
-    </section>
-  );
-}
 // The prompt the image model got (written by the Image brief stage). Editable; regenerating reuses it.
 function ImageBrief({ root, i }) {
   const { refresh, notify } = useApp();
@@ -286,13 +265,11 @@ function Ideas({ p, project }) {
     root = "/api/projects/" + p + "/ideas",
     state = useData(root, rev),
     [filter, set] = useState("new"),
-    [dialog, openDialog] = useState(null), // {idea?}
-    [profile, setProfile] = useState(null); // for every job started on this page; null = default
+    [dialog, openDialog] = useState(null); // {idea?}
   const latest = jobs.filter((j) => j.project === p && !j.part),
     job = latest.find(active) || latest[0];
   return (
     <>
-      <ProfileBar value={profile} onChange={setProfile} />
       <section class="panel">
         <h2>Generate ideas</h2>
         <Form
@@ -303,7 +280,6 @@ function Ideas({ p, project }) {
             track(
               await api(root + "/generate", "POST", {
                 prompt: v.prompt,
-                profile,
               }),
             )
           }
@@ -334,7 +310,6 @@ function Ideas({ p, project }) {
           idea={dialog.idea}
           close={() => openDialog(null)}
           done={() => !dialog.idea && set("new")}
-          profile={profile}
         />
       )}
       {!state.data ? (
@@ -431,7 +406,6 @@ function Ideas({ p, project }) {
                       run={async () =>
                         track(
                           await api(root + "/" + i.id + "/image", "POST", {
-                            profile,
                           }),
                         )
                       }
@@ -446,7 +420,6 @@ function Ideas({ p, project }) {
                         track(
                           await api(root + "/" + i.id + "/image", "POST", {
                             rebrief: true,
-                            profile,
                           }),
                         )
                       }

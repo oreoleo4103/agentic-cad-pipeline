@@ -141,6 +141,24 @@ nav [aria-current],
   gap: 9px;
   overflow-wrap: anywhere;
 }
+.top .profilepick {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font: 12px var(--mono);
+  color: var(--muted);
+}
+.top .profilepick select {
+  width: auto;
+  max-width: 14rem;
+  min-height: 36px;
+  padding: 6px 10px;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 0.85rem;
+  color: var(--ink);
+}
 .signal i,
 .led {
   display: inline-block;
@@ -671,6 +689,13 @@ td input {
   .signal {
     order: 1;
     max-width: 55%;
+  }
+  .top .profilepick {
+    order: 1;
+    margin-left: auto;
+  }
+  .top .profilepick span {
+    display: none;
   }
   nav {
     width: 100%;

@@ -81,9 +81,9 @@ State lives in `part.yaml` in the part folder. There is no database; the API sca
   role, a key + model + settings, so one profile can mix providers (e.g. Mistral for text, OpenRouter for
   concept images). Several profiles can share a key. Both are managed on the Settings
   page and stored in `app/.state/keys.yaml` (gitignored, mode 600; the browser only sees the last 4
-  characters of a key). One profile is the default. Ideas and CAD runs can pick a profile; the job stores it,
-  and every call in that run uses that profile's key and model for its role. No per-run model tweaks. Concept images
-  on demand use the profile picked on the Ideas page.
+  characters of a key). One profile is the current one, picked at the top right of every page (stored server-wide, so
+  all devices agree). Every job stores the current profile when it is submitted, and every call in that run uses
+  that profile's key and model for its role. No per-run model tweaks or pickers on other pages.
 - **Starting models:** `app/agents/models.yaml` (versioned) gives the starting models per provider; a new
   profile copies the default profile's model for each role on the same provider. A role switched to a key of
   another provider gets that provider's default model.
@@ -197,7 +197,7 @@ One responsive site (not separate mobile/desktop sites). Detailed per-page spec 
 - `SPEC.md` (editable) and parameter table (editable, "rebuild" without LLM)
 - Iteration timeline: version, model, thumbnail, reviewer verdict, cost; diff and rollback
 - Review: reviewer notes, measurements vs. spec, printability flags
-- Chat box for changes, with a profile picker (that profile's key and models are used)
+- Chat box for changes (the current profile's keys and models are used)
 - Actions: approve → queue, mark printed, download STL/STEP/3MF, cost so far
 
 Mobile shows header, renders, verdict, chat and approve. 3D viewer, parameter editing and diffs

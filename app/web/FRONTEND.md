@@ -23,6 +23,11 @@ The backend is done; this file describes what the frontend must do. Stack is ope
 Top-level: **Projects** · **Queue** · **Settings**. A small global indicator for the running job
 (step text + cost) that links to its part/project. Badge with the number of queued parts per filament on Queue.
 
+**Profile** picker at the top right (all pages, always shown). It sets the server's default profile
+(`POST /api/settings/profiles/{id}/default`), so every device shows the same one, and every job started anywhere
+uses it: the server pins the default when a job is submitted. No other page has a profile or model picker.
+Refetched when the tab comes back into view.
+
 ---
 
 ## 1. Projects (home) 📱
@@ -69,11 +74,8 @@ Sections:
 
 **Purpose:** generate, browse and greenlight ideas for one project.
 
-- **Profile** bar at the top (only with more than one profile; default preselected; shows its key and the
-  Brainstorm / Idea filter / Image brief / Concept image models). It applies to every job started on this page:
-  generating ideas, noting an idea with an image, and all image actions (each sends `profile`).
 - **Generate** button with an optional text field ("extra direction") → `POST /api/projects/{p}/ideas/generate
-  {prompt, profile}` → job.
+  {prompt}` → job.
 - **Idea cards** (`GET /api/projects/{p}/ideas`: my own ideas first, newest first, then generated ones by
   score): concept image if any
   (`/files/projects/{p}/ideas/{image}`), title, summary, score + reason, printed parts, extra parts, filament,
@@ -86,7 +88,7 @@ Sections:
   - **Greenlight** (optional part name) → `POST .../ideas/{id}/greenlight {part_name}` → returns the new
     part; offer "open part" / "start CAD now".
   - **Reject** → `POST .../ideas/{id}/reject`
-  - **Generate image** (for cards without one) → `POST .../ideas/{id}/image {profile}` → job
+  - **Generate image** (for cards without one) → `POST .../ideas/{id}/image` → job
   - **Regenerate image** (`new` cards with an image) → same call; replaces the image and reuses the stored
     brief. Editing an idea clears the brief, so the new image follows the edited title/notes. Image URLs carry
     `?v={image_rev}` so the browser shows the new file.
@@ -96,7 +98,7 @@ Sections:
     fields stay; the stored image brief is dropped so a regenerated image follows the edited text.
 - **Note an idea** 📱: write down an idea of my own, e.g. one a generated idea sparked. Dialog: title,
   notes (optional, the image brief is written from them), "Generate a concept image" checkbox →
-  `POST /api/projects/{p}/ideas {title, summary, generate_image, profile}` → `{idea, job}` (track the job if any).
+  `POST /api/projects/{p}/ideas {title, summary, generate_image}` → `{idea, job}` (track the job if any).
   Stored as an idea card (`source: manual`, chip "Your idea"), **not** in the project context; it
   greenlights / rejects like any other idea.
 
@@ -126,8 +128,6 @@ Data: `GET /api/projects/{p}/parts/{part}` returns
 
 ### Chat / run 📱
 - text box "change request" → `POST .../run {instruction}`
-- **Profile** picker when there is more than one profile (`profile: <id>`; the run uses that profile's key and
-  its models for spec, coder and reviewer; none → the default profile). No per-run model settings.
 - option "rewrite spec" (`regenerate_spec: true`)
 - the first run on a new part has no instruction needed: the Spec agent writes SPEC.md if it's still the template
 - show the job's step/log live
@@ -190,7 +190,7 @@ no "printed" state on this page.
   - **Add profile** → `POST /api/settings/profiles {name, key}`; starts with the default profile's models (or the
     provider's defaults from `models.yaml` when the key is of another provider). Changing a profile's key to
     another provider resets the models that belong to the old one.
-  - per profile: **Make default** → `POST .../profiles/{id}/default`; **Rename or change key** →
+  - per profile: **Rename or change key** →
     `PATCH .../profiles/{id} {name, key?}` (`key` puts one key on every stage); **Remove** → `DELETE .../profiles/{id}`.
 - **API keys:** `GET /api/settings/keys` → `[{id, name, provider, provider_label, masked (last 4 characters),
   used_by[]}]`. The secret is never sent to the browser. **Add key** → `POST /api/settings/keys {name, key,
