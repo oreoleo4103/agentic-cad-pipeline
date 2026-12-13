@@ -118,6 +118,10 @@ Data: `GET /api/projects/{p}/parts/{part}` returns
 - four renders from the latest run: `{files_base}/out/render_{iso,front,top,right}.png`
   (add a cache-buster, files are overwritten each run)
 - size line from `report.bbox.size` (X × Y × Z mm)
+- during a CAD run the part is refetched at every job step, so each attempt's renders (the runner overwrites
+  `out/`) show as soon as they exist. A dashed amber frame and a label say what is shown: "Previous version ·
+  new run in progress" before the first attempt has built, "Attempt i/max · being reviewed, not final" while the
+  reviewer checks it, "Attempt i/max · run still going, not final" while the next attempt is being written.
 - **3D viewer** (desktop): load `{files_base}/out/part.stl`, orbit/zoom, ideally a measure tool.
   Z is up and is the print direction; show the bed plane at Z=0.
 

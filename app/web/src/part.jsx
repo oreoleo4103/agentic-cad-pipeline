@@ -17,7 +17,22 @@ import {
 } from "./shared";
 import { Tools } from "./tools";
 
-export function Renders({ base, stamp, report }) {
+// While a CAD run is going, out/ holds the newest attempt's renders (or the previous version before the
+// first attempt has built). Say which, so an in-progress render isn't taken for the result.
+function inProgress(job) {
+  if (!active(job)) return null;
+  const step = job.step || "",
+    m = step.match(/(\d+)\/(\d+)/);
+  if (!m) return "Previous version · new run in progress";
+  const [i, max] = [Number(m[1]), Number(m[2])];
+  if (step.startsWith("Reviewer"))
+    return "Attempt " + i + "/" + max + " · being reviewed, not final";
+  if (i > 1)
+    return "Attempt " + (i - 1) + "/" + max + " · run still going, not final";
+  return "Previous version · new run in progress";
+}
+export function Renders({ base, stamp, report, job }) {
+  const note = inProgress(job);
   const [view, setView] = useState("iso");
   const labels = {
     iso: "Isometric",
@@ -32,7 +47,12 @@ export function Renders({ base, stamp, report }) {
         <h2>Renders</h2>
         {report?.bbox?.size && <small>{report.bbox.size.join(" × ")} mm</small>}
       </div>
-      <div class="renderframe">
+      <div class={"renderframe" + (note && available ? " live" : "")}>
+        {note && available && (
+          <span class="livenote" role="status">
+            <i /> {note}
+          </span>
+        )}
         {available ? (
           <img
             key={view + stamp}
@@ -117,7 +137,9 @@ function Review({ last, report }) {
 export function Part({ p, n }) {
   const { rev, refresh, notify, jobs, track } = useApp();
   const url = "/api/projects/" + p + "/parts/" + n,
-    state = useData(url, rev),
+    // refetch at every step of a running job, so each attempt's renders show up as soon as they exist
+    step = jobs.find((j) => j.project === p && j.part === n && active(j))?.step || "",
+    state = useData(url, rev + "|" + step),
     [edit, setEdit] = useState(false);
   if (!state.data) return <Feedback state={state} />;
   const d = state.data,
@@ -129,7 +151,7 @@ export function Part({ p, n }) {
       d.active_job ||
       matching[0],
     busy = active(job);
-  const stamp = encodeURIComponent((m.updated || "") + "-" + rev),
+  const stamp = encodeURIComponent((m.updated || "") + "-" + rev + "-" + step),
     base = d.files_base;
   async function act(action) {
     const res = await api(url + "/" + action, "POST");
@@ -194,7 +216,7 @@ export function Part({ p, n }) {
       )}
       <JobPanel job={job} />
       <div class="split">
-        <Renders base={base} stamp={stamp} report={d.report} />
+        <Renders base={base} stamp={stamp} report={d.report} job={job} />
         <Review last={d.history.at(-1)} report={d.report} />
       </div>
       <div class="split">

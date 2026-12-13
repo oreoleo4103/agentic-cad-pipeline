@@ -991,3 +991,41 @@ img.pasted {
 .pastehint {
   margin: 6px 0 0;
 }
+.renderframe {
+  position: relative;
+}
+.renderframe.live {
+  outline: 2px dashed #e0a43a;
+  outline-offset: -2px;
+}
+.livenote {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 4px;
+  background: rgba(20, 23, 23, 0.88);
+  color: #f0c065;
+  font: 12px var(--mono);
+}
+.livenote i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f0c065;
+  animation: livepulse 1.2s ease-in-out infinite;
+}
+@keyframes livepulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .livenote i {
+    animation: none;
+  }
+}
