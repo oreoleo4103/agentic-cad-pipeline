@@ -45,8 +45,14 @@ Shows:
 (returns `context`, `photos[]`, `parts[]`, `ideas[]`).
 
 Sections:
-- **Context** (Markdown editor, collapsed by default on mobile) → `PUT /api/projects/{p}/context {text}`.
-  This file drives idea generation and specs, so the editor should be comfortable on desktop.
+- **Context** (collapsed panel, `TextDoc`) → `PUT /api/projects/{p}/context {text}`. This file drives idea
+  generation and specs.
+- **Text documents (`TextDoc`, Context and Spec):** shown formatted with an **Edit** button; no markdown is
+  shown while editing. Edit turns the document into plain fields: the `# ` line is a Title field, each `## `
+  section is a labelled field that grows as you type, with the template's `<!-- hint -->` as help text (hints
+  stay in the file). A section that is only a table is edited as a grid (＋ Row, ✕ per row). **Whole text**
+  switches to one field with the full file for structural edits. Save / Cancel (asks before dropping changes),
+  Ctrl+Enter saves, Esc cancels.
 - **Photos** 📱 (`src/photos.jsx`): pictures of the real setup (desk, shelf, cable mess) that become part of
   the context. Each photo gets a stable label `IMG-n` and an optional description, uploaded **together**, so
   the agents know which description belongs to which photo and I can write "the shelf in IMG-3" in the
@@ -138,7 +144,7 @@ Data: `GET /api/projects/{p}/parts/{part}` returns
 - show the job's step/log live
 
 ### Spec (desktop-first)
-- Markdown view/editor of SPEC.md → `PUT .../spec {text}`
+- SPEC.md as a `TextDoc` (see the project page) → `PUT .../spec {text}`
 - **References:** list `refs[]` as thumbnails/links (`{files_base}/refs/{name}`), upload
   (`POST .../refs`, multipart field `file`; png/jpg/webp/step/stl/pdf/md/txt). On desktop, Ctrl+V with an image on the
   clipboard puts it into the file field as `pasted-<date>-<time>.png` (with a preview); Upload sends it. Uploading a sketch photo

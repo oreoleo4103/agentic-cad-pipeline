@@ -1,18 +1,16 @@
 import { useState, useEffect, useRef } from "preact/hooks";
-import MarkdownIt from "markdown-it";
 import { diffLines } from "diff";
 import {
   api,
   request,
   useApp,
   Form,
-  Editor,
+  TextDoc,
   Action,
   usd,
   moneyDate,
   usePasteImage,
 } from "./shared";
-const markdown = new MarkdownIt({ html: false });
 const snap = (base, n) => base + "/out/iter-" + String(n).padStart(3, "0");
 function Compare({ base, history, stamp }) {
   const [a, pickA] = useState(history.at(-2).iteration),
@@ -216,11 +214,7 @@ export function Tools({ d, url, busy, stamp }) {
       </section>
       <details class="panel">
         <summary>Specification</summary>
-        <article
-          class="markdown"
-          dangerouslySetInnerHTML={{ __html: markdown.render(d.spec) }}
-        />
-        <Editor title="Spec" text={d.spec} url={url + "/spec"} />
+        <TextDoc title="Spec" text={d.spec} url={url + "/spec"} />
       </details>
       <details class="panel">
         <summary>Parameters</summary>

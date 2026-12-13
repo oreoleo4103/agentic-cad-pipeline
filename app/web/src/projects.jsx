@@ -13,11 +13,11 @@ import {
   Filaments,
   Chip,
   usd,
-  Editor,
   Action,
   JobPanel,
   active,
   Icon,
+  TextDoc,
 } from "./shared";
 import { Photos } from "./photos";
 function Bed({ volume }) {
@@ -488,11 +488,14 @@ export function Project({ p, ideas }) {
         <Ideas p={p} project={project} />
       ) : (
         <>
-          <Editor
-            title="Context"
-            text={project.context}
-            url={url + "/context"}
-          />
+          <details class="panel">
+            <summary>Context</summary>
+            <TextDoc
+              title="Context"
+              text={project.context}
+              url={url + "/context"}
+            />
+          </details>
           <Photos p={p} photos={project.photos || []} />
           <div class="sectionline">
             <h2>Part index</h2>

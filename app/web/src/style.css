@@ -1029,3 +1029,58 @@ img.pasted {
     animation: none;
   }
 }
+.textdoc .row {
+  justify-content: flex-end;
+}
+.textdoc.editing .row {
+  justify-content: flex-start;
+  align-items: center;
+}
+.textdoc.editing label,
+.textdoc.editing .gridfield {
+  font-weight: 600;
+}
+.textdoc.editing .gridfield {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 10px 0;
+  font-size: 0.875rem;
+  color: #d4d7d1;
+}
+.textdoc.editing label small,
+.textdoc.editing .gridfield small {
+  font-weight: 400;
+  color: var(--muted);
+}
+.textdoc.editing textarea,
+.textdoc.editing input {
+  font-family: "Space Grotesk", sans-serif;
+  font-weight: 400;
+  resize: vertical;
+  overflow: hidden;
+  min-height: 3.2em;
+  line-height: 1.45;
+}
+.tablefield {
+  overflow-x: auto;
+  font-weight: 400;
+}
+.tablefield table {
+  border-collapse: collapse;
+  width: 100%;
+  margin-bottom: 8px;
+}
+.tablefield th {
+  text-align: left;
+  font: 11px var(--mono);
+  color: var(--muted);
+  padding: 4px 6px;
+}
+.tablefield td {
+  padding: 2px;
+}
+.tablefield td input {
+  min-width: 6rem;
+  padding: 6px 8px;
+}
