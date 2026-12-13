@@ -448,3 +448,25 @@ export function JobPanel({ job }) {
     </section>
   );
 }
+// Ctrl/Cmd+V anywhere on the page with an image on the clipboard calls onImage(file).
+// Text pastes are left alone. Off while `enabled` is false.
+export function usePasteImage(onImage, enabled = true) {
+  const latest = useRef(onImage);
+  latest.current = onImage;
+  useEffect(() => {
+    if (!enabled) return;
+    function paste(e) {
+      const item = [...(e.clipboardData?.items || [])].find(
+        (x) => x.kind === "file" && x.type.startsWith("image/"),
+      );
+      const f = item?.getAsFile();
+      if (!f) return;
+      e.preventDefault();
+      const ext = f.type.split("/")[1].replace("jpeg", "jpg");
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-");
+      latest.current(new File([f], "pasted-" + stamp + "." + ext, { type: f.type }));
+    }
+    document.addEventListener("paste", paste);
+    return () => document.removeEventListener("paste", paste);
+  }, [enabled]);
+}

@@ -208,7 +208,9 @@ class Repo:
         if Path(name).suffix.lower() not in REF_EXTS:
             raise Invalid(f"file type not allowed: {name}")
         name = re.sub(r"[^A-Za-z0-9._-]+", "_", name)
-        (self.part_dir(project, part) / "refs" / name).write_bytes(data)
+        refs = self.part_dir(project, part) / "refs"
+        refs.mkdir(exist_ok=True)  # parts made by hand or by older versions may not have one
+        (refs / name).write_bytes(data)
         return name
 
     def append_history(self, project: str, part: str, entry: dict[str, Any]) -> None:

@@ -52,6 +52,7 @@ Sections:
   the agents know which description belongs to which photo and I can write "the shelf in IMG-3" in the
   context or an instruction.
   - On touch devices: **Take photo** and **Choose from gallery**; on desktop one **Upload image** button.
+    On desktop an image can also be pasted from the clipboard (Ctrl+V anywhere on the page).
   - Take photo opens an **in-page camera** (`getUserMedia`, rear camera, shutter / flip / cancel). Not the
     system camera app via `<input capture>`: that sends the browser to the background and Android often
     kills the tab ("not enough memory to complete the previous operation"). If the camera can't be opened
@@ -135,7 +136,8 @@ Data: `GET /api/projects/{p}/parts/{part}` returns
 ### Spec (desktop-first)
 - Markdown view/editor of SPEC.md → `PUT .../spec {text}`
 - **References:** list `refs[]` as thumbnails/links (`{files_base}/refs/{name}`), upload
-  (`POST .../refs`, multipart field `file`; png/jpg/webp/step/stl/pdf/md/txt). Uploading a sketch photo
+  (`POST .../refs`, multipart field `file`; png/jpg/webp/step/stl/pdf/md/txt). On desktop, Ctrl+V with an image on the
+  clipboard puts it into the file field as `pasted-<date>-<time>.png` (with a preview); Upload sends it. Uploading a sketch photo
   then running is the main manual entry path. 📱 upload from phone camera is useful.
 
 ### Parameters (desktop)

@@ -982,3 +982,12 @@ details.brief textarea {
     grid-template-columns: 1fr;
   }
 }
+img.pasted {
+  max-width: 14rem;
+  max-height: 10rem;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+}
+.pastehint {
+  margin: 6px 0 0;
+}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { api, useApp, Chip } from "./shared";
+import { api, useApp, Chip, usePasteImage } from "./shared";
 
 // Shrink in the browser before upload: phone photos are 12–50 MP, the server keeps 1600 px anyway.
 // Decoding straight to the target width keeps memory low on phones (a full 50 MP decode is ~200 MB).
@@ -334,6 +334,7 @@ export function Photos({ p, photos }) {
       setPreparing(false);
     }
   }
+  usePasteImage(pick, !file && !preparing);
   return (
     <section class="panel">
       <div class="sectionline">
@@ -356,7 +357,12 @@ export function Photos({ p, photos }) {
           done={() => setFile(null)}
         />
       ) : (
-        <Picker onPick={pick} />
+        <>
+          <Picker onPick={pick} />
+          <p class="muted nocamera pastehint">
+            <small>Or paste an image (Ctrl+V).</small>
+          </p>
+        </>
       )}
       {photos.length > 0 && (
         <div class="photogrid">

@@ -10,6 +10,7 @@ import {
   Action,
   usd,
   moneyDate,
+  usePasteImage,
 } from "./shared";
 const markdown = new MarkdownIt({ html: false });
 const snap = (base, n) => base + "/out/iter-" + String(n).padStart(3, "0");
@@ -152,8 +153,16 @@ export function Tools({ d, url, busy, stamp }) {
   const { refresh, notify, track } = useApp(),
     [compare, setCompare] = useState(false),
     [view, setView] = useState(false),
-    [code, show] = useState(null);
+    [code, show] = useState(null),
+    refInput = useRef(),
+    [pasted, setPasted] = useState(null); // object URL of a pasted image waiting in the file field
   const base = d.files_base;
+  usePasteImage((f) => {
+    const dt = new DataTransfer();
+    dt.items.add(f);
+    refInput.current.files = dt.files;
+    setPasted((old) => (old && URL.revokeObjectURL(old), URL.createObjectURL(f)));
+  });
   useEffect(() => show(null), [stamp]);
   return (
     <>
@@ -185,6 +194,7 @@ export function Tools({ d, url, busy, stamp }) {
             const data = new FormData();
             data.append("file", v.file);
             await api(url + "/refs", "POST", data);
+            setPasted(null);
             refresh();
             notify("Reference uploaded");
           }}
@@ -192,12 +202,16 @@ export function Tools({ d, url, busy, stamp }) {
           <label>
             Reference file
             <input
+              ref={refInput}
               type="file"
               name="file"
               required
               accept=".png,.jpg,.jpeg,.webp,.step,.stp,.stl,.pdf,.md,.txt"
+              onChange={() => setPasted(null)}
             />
+            <small class="nocamera">Or paste an image (Ctrl+V).</small>
           </label>
+          {pasted && <img class="pasted" src={pasted} alt="Pasted image" />}
         </Form>
       </section>
       <details class="panel">
