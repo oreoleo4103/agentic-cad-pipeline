@@ -100,15 +100,13 @@ select:focus-visible {
   color: #c1c3bd;
 }
 .mark {
-  width: 24px;
-  height: 24px;
-  margin-right: 10px;
-  background: repeating-linear-gradient(
-    0deg,
-    transparent 0 3px,
-    var(--red) 3px 6px
-  );
-  transform: skewY(-18deg);
+  /* 30 px = 1 px per logo unit, so the bars land on whole pixels */
+  width: 30px;
+  height: 30px;
+  flex: none;
+  margin-right: 12px;
+  background: var(--red);
+  mask: url(/logo.svg) center / contain no-repeat;
 }
 nav {
   display: flex;
