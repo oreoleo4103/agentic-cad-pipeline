@@ -44,6 +44,16 @@ sudo systemctl enable --now cadpipe
 curl http://127.0.0.1:8420/api/health
 ```
 
+## 4b. Web app
+The server has no Node. Build the site on the desktop and copy `dist/` over; the backend serves it at `/`
+straight from disk, so no restart is needed. Repeat after every frontend change (logo and icons included).
+```bash
+npm --prefix app/web ci          # once, or after package.json changes
+npm --prefix app/web run build
+rsync -a --delete app/web/dist/ futro:agentic-cad-pipeline/app/web/dist/
+```
+Browsers cache the tab icon hard: after an icon change, Ctrl+Shift+R or reopen the tab.
+
 ## 5. Tailnet-only HTTPS
 ```bash
 sudo tailscale serve --bg 8420
